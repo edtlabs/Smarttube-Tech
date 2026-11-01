@@ -11,9 +11,17 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoSt
 import com.liskovsoft.smartyoutubetv2.common.prefs.BlockedChannelData;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.ConcurrentModificationException;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class VideoGroup {
     /**
@@ -31,6 +39,18 @@ public class VideoGroup {
      * Add at the begin of the existing group
      */
     public static final int ACTION_PREPEND = 5;
+    private static final long MAX_SUGGESTION_AGE_MS = 604800000L; // 7 days
+    private static final long MAX_MUSIC_AGE_MS = 2678400000L; // 31 days
+    private static final int ROW_VISIBLE_LIMIT = 8;
+    private static final Pattern ABSOLUTE_DATE_PATTERN = Pattern.compile("([A-Za-z]{3,9})\\.?\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?\\b");
+    private static final Pattern RELATIVE_DATE_PATTERN = Pattern.compile("(\\d{1,6})\\s+(second|minute|hour|day|week|month|year)s?\\s+ago", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PORK_TITLE_PATTERN = Pattern.compile("pork|bacon|\\bham\\b|\\blard\\b|prosciutto|pancetta|chorizo|carnitas|char siu|spare ribs?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SPORTS_PATTERN = Pattern.compile("\\b(sports?|sporting|NFL|NBA|MLB|NHL|UFC|WWE|FIFA|UEFA|NASCAR|Formula\\s*1|Premier League|La Liga|Serie A|Bundesliga|Olympics?|ESPN|Sky Sports|DAZN|TSN|SportsCenter|world cup|super bowl|playoffs?|cricket|tennis|golf|boxing|MMA)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MUSIC_GENRE_PATTERN = Pattern.compile("\\b(rap|r&b|r'n'b|rnb|rhythm and blues|hip[\\s-]?hop|trap|neo[\\s-]?soul|slow jams?)\\b", Pattern.CASE_INSENSITIVE);
+    private static volatile Set<String> sSubscribedChannelIds = java.util.Collections.emptySet();
+    private static final Set<String> sSeenIds = new HashSet<>();
+    private static final Map<Integer, Set<String>> sSectionChannelIds = new HashMap<>();
+    private static final Map<Integer, List<Video>> sOverflow = new HashMap<>();
     private static final String TAG = VideoGroup.class.getSimpleName();
     private int mId;
     private String mTitle;
@@ -117,11 +137,7 @@ public class VideoGroup {
             return videoGroup;
         }
 
-        for (MediaItem item : mediaGroup.getMediaItems()) {
-            Video video = Video.from(item);
-
-            videoGroup.add(video);
-        }
+        addItems(videoGroup, mediaGroup.getMediaItems());
 
         return videoGroup;
     }
@@ -138,11 +154,7 @@ public class VideoGroup {
             return baseGroup;
         }
 
-        for (MediaItem item : mediaGroup.getMediaItems()) {
-            Video video = Video.from(item);
-
-            baseGroup.add(video);
-        }
+        addItems(baseGroup, mediaGroup.getMediaItems());
 
         baseGroup.mAction = ACTION_APPEND;
 
@@ -454,7 +466,7 @@ public class VideoGroup {
     }
 
     public void add(int idx, Video video) {
-        if (video == null || video.isEmpty() || isChannelBlocked(video) || isWatchedSuggestion(video)) {
+        if (video == null || video.isEmpty() || isChannelBlocked(video) || isWatchedSuggestion(video) || isSports(video)) {
             return;
         }
 
@@ -473,6 +485,190 @@ public class VideoGroup {
         }
 
         mVideos.add(idx, video);
+    }
+
+    public static void clearOverflow(int sectionId) {
+        sSectionChannelIds.remove(Integer.valueOf(sectionId));
+        sOverflow.remove(Integer.valueOf(sectionId));
+    }
+
+    public static List<Video> getOverflowVideos() {
+        List<Video> result = new ArrayList<>();
+        Set<String> ids = new HashSet<>();
+        for (List<Video> videos : sOverflow.values()) {
+            for (Video video : videos) {
+                if (video.videoId == null || ids.add(video.videoId)) {
+                    result.add(video);
+                }
+            }
+        }
+        sortNewestFirst(result);
+        return result;
+    }
+
+    private static void addItems(VideoGroup videoGroup, List<MediaItem> items) {
+        List<Video> videos = new ArrayList<>();
+        for (MediaItem item : items) {
+            videos.add(Video.from(item));
+        }
+        BrowseSection browseSection = videoGroup.mSection;
+        int sectionId = browseSection != null ? browseSection.getId() : -1;
+        if (!isNewestFirstSection(sectionId)) {
+            for (Video video : videos) {
+                videoGroup.add(video);
+            }
+            return;
+        }
+        boolean isRow = browseSection.getType() == BrowseSection.TYPE_ROW;
+        boolean isMusic = isMusicSection(sectionId);
+        sortNewestFirst(videos);
+        for (Video video : videos) {
+            if (video != null && !video.isEmpty() && !videoGroup.isChannelBlocked(video) && !isPorkTitle(video) && !isSports(video)
+                    && !isWatched(video, sectionId)
+                    && (!isMusic || (isMusicTrack(video) && isMusicGenre(video, videoGroup)))
+                    && (isSubscribed(video) || (!isOutdated(video, sectionId) && !isAlreadyOffered(video, sectionId)))) {
+                if (isRow && videoGroup.getSize() >= ROW_VISIBLE_LIMIT) {
+                    addOverflow(sectionId, video);
+                } else {
+                    videoGroup.add(video);
+                }
+                markOffered(sectionId, video);
+            }
+        }
+    }
+
+    private static void addOverflow(int sectionId, Video video) {
+        List<Video> videos = sOverflow.get(Integer.valueOf(sectionId));
+        if (videos == null) {
+            videos = new ArrayList<>();
+            sOverflow.put(Integer.valueOf(sectionId), videos);
+        }
+        if (!videos.contains(video)) {
+            videos.add(video);
+        }
+    }
+
+    static boolean isAlreadyOffered(Video video, int sectionId) {
+        if (video.videoId != null && sSeenIds.contains(video.videoId)) {
+            return true;
+        }
+        if (video.channelId == null) {
+            return false;
+        }
+        Set<String> channelIds = sSectionChannelIds.get(Integer.valueOf(sectionId));
+        return channelIds != null && channelIds.contains(video.channelId);
+    }
+
+    static void markOffered(int sectionId, Video video) {
+        if (video.videoId != null) {
+            sSeenIds.add(video.videoId);
+        }
+        if (video.channelId != null) {
+            Set<String> channelIds = sSectionChannelIds.get(Integer.valueOf(sectionId));
+            if (channelIds == null) {
+                channelIds = new HashSet<>();
+                sSectionChannelIds.put(Integer.valueOf(sectionId), channelIds);
+            }
+            channelIds.add(video.channelId);
+        }
+    }
+
+    private static boolean isPorkTitle(Video video) {
+        return video.title != null && PORK_TITLE_PATTERN.matcher(video.title).find();
+    }
+
+    private static void sortNewestFirst(List<Video> videos) {
+        Collections.sort(videos, (first, second) -> Long.compare(ageOrMax(first), ageOrMax(second)));
+    }
+
+    private static long ageOrMax(Video video) {
+        long ageMs = video.mediaItem != null ? parseAgeMs(video.mediaItem.getProductionDate()) : -1L;
+        return ageMs != -1 ? ageMs : Long.MAX_VALUE;
+    }
+
+    static boolean isOutdated(Video video, int sectionId) {
+        if (video == null || video.mediaItem == null || !isNewestFirstSection(sectionId)) {
+            return false;
+        }
+        String date = video.mediaItem.getProductionDate();
+        if (date == null || date.trim().isEmpty() || date.toLowerCase(Locale.ROOT).contains("watching")) {
+            return false;
+        }
+        long ageMs = parseAgeMs(date);
+        return ageMs == -1 || ageMs > maxAgeMs(sectionId);
+    }
+
+    private static boolean isMusicSection(int sectionId) {
+        return sectionId == MediaGroup.TYPE_MUSIC;
+    }
+
+    private static long maxAgeMs(int sectionId) {
+        return isMusicSection(sectionId) ? MAX_MUSIC_AGE_MS : MAX_SUGGESTION_AGE_MS;
+    }
+
+    private static boolean isNewestFirstSection(int id) {
+        return id == MediaGroup.TYPE_HOME || id == MediaGroup.TYPE_TRENDING || id == MediaGroup.TYPE_MUSIC
+                || id == MediaGroup.TYPE_NEWS || id == MediaGroup.TYPE_GAMING || id == MediaGroup.TYPE_SPORTS
+                || id == MediaGroup.TYPE_LIVE || id == MediaGroup.TYPE_KIDS_HOME || id == MediaGroup.TYPE_SUGGESTIONS
+                || id == MediaGroup.TYPE_RECOMMENDED || id == MediaGroup.TYPE_MOVIES
+                || id == 23 || id == 24 || id == 25 || id == 26;
+    }
+
+    static long parseAgeMs(String text) {
+        if (text == null) {
+            return -1L;
+        }
+        Matcher matcher = RELATIVE_DATE_PATTERN.matcher(text);
+        if (!matcher.find()) {
+            return parseAbsoluteAgeMs(text);
+        }
+        long count = Long.parseLong(matcher.group(1));
+        long unitMs;
+        switch (matcher.group(2).toLowerCase(Locale.ROOT)) {
+            case "second": unitMs = 1000L; break;
+            case "minute": unitMs = 60000L; break;
+            case "hour": unitMs = 3600000L; break;
+            case "day": unitMs = 86400000L; break;
+            case "week": unitMs = 604800000L; break;
+            case "month": unitMs = 2592000000L; break;
+            case "year": unitMs = 31536000000L; break;
+            default: return -1L;
+        }
+        return count * unitMs;
+    }
+
+    private static long parseAbsoluteAgeMs(String text) {
+        Matcher matcher = ABSOLUTE_DATE_PATTERN.matcher(text);
+        if (!matcher.find()) {
+            return -1L;
+        }
+        int month = monthIndex(matcher.group(1));
+        if (month == -1) {
+            return -1L;
+        }
+        Calendar now = Calendar.getInstance();
+        int year = matcher.group(3) == null ? now.get(Calendar.YEAR) : Integer.parseInt(matcher.group(3));
+        Calendar date = Calendar.getInstance();
+        date.clear();
+        date.set(year, month, Integer.parseInt(matcher.group(2)));
+        if (matcher.group(3) == null && date.after(now)) {
+            date.set(Calendar.YEAR, year - 1);
+        }
+        return Math.max(System.currentTimeMillis() - date.getTimeInMillis(), 0L);
+    }
+
+    private static int monthIndex(String name) {
+        String[] months = {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"};
+        String prefix = name.toLowerCase(Locale.ROOT);
+        if (prefix.length() > 3) {
+            prefix = prefix.substring(0, 3);
+        }
+        for (int i = 0; i < months.length; i++) {
+            if (months[i].equals(prefix)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private boolean isChannelBlocked(Video video) {
@@ -494,20 +690,74 @@ public class VideoGroup {
     }
 
     private boolean isWatchedSuggestion(Video video) {
+        return isWatched(video, getType());
+    }
+
+    /**
+     * Drops anything already in the local playback history, not just the first Home row.
+     */
+    private static boolean isWatched(Video video, int sectionId) {
+        if (video == null || !isNewestFirstSection(sectionId)) {
+            return false;
+        }
+
+        if (video.percentWatched > 95 || video.percentWatched == Video.MIN_WATCHED_PERCENT) {
+            return true;
+        }
+
+        if (video.videoId == null) {
+            return false;
+        }
+
+        VideoStateService stateService = VideoStateService.instance(null);
+        if (stateService == null) {
+            return false;
+        }
+
+        State state = stateService.getByVideoId(video.videoId);
+        if (state == null) {
+            return false;
+        }
+
+        if (state.durationMs > 0) {
+            return state.positionMs * 100 >= state.durationMs * 90 || state.positionMs * 4 >= state.durationMs;
+        }
+
+        return state.positionMs > 120000;
+    }
+
+    private static boolean isSports(Video video) {
         if (video == null) {
             return false;
         }
+        String title = video.title;
+        String author = video.getAuthor();
+        return (title != null && SPORTS_PATTERN.matcher(title).find())
+                || (author != null && SPORTS_PATTERN.matcher(author).find());
+    }
+    /** Music rows: keep playable tracks only, never playlist/album tiles. */
+    private static boolean isMusicTrack(Video video) {
+        return video.isLive || video.getDurationMs() > 0 || video.playlistId == null;
+    }
 
-        int type = getType();
-
-        if (type != MediaGroup.TYPE_HOME && type != MediaGroup.TYPE_SUGGESTIONS) {
-            return false;
+    /** Rap, R&B, slow R&B, hip-hop, trap and neo-soul only. */
+    private static boolean isMusicGenre(Video video, VideoGroup group) {
+        String row = group.getTitle();
+        if (row != null && MUSIC_GENRE_PATTERN.matcher(row).find()) {
+            return true;
         }
+        String title = video.title;
+        String author = video.getAuthor();
+        return (title != null && MUSIC_GENRE_PATTERN.matcher(title).find())
+                || (author != null && MUSIC_GENRE_PATTERN.matcher(author).find());
+    }
 
-        if (type == MediaGroup.TYPE_HOME && getPosition() > 0) {
-            return false;
-        }
+    public static void setSubscribedChannelIds(java.util.Collection<String> channelIds) {
+        sSubscribedChannelIds = channelIds == null ? java.util.Collections.emptySet() : new HashSet<>(channelIds);
+    }
 
-        return video.percentWatched > 95 || video.percentWatched == Video.MIN_WATCHED_PERCENT;
+    /** New uploads from subscribed channels skip the age and de-duplication cuts. */
+    private static boolean isSubscribed(Video video) {
+        return video != null && video.channelId != null && sSubscribedChannelIds.contains(video.channelId);
     }
 }

@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.app.presenters;
 
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.text.TextUtils;
@@ -191,6 +193,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mSectionsMapping.put(MediaGroup.TYPE_TRENDING, new BrowseSection(MediaGroup.TYPE_TRENDING, getContext().getString(R.string.header_trending), BrowseSection.TYPE_ROW, R.drawable.icon_trending));
         mSectionsMapping.put(MediaGroup.TYPE_KIDS_HOME, new BrowseSection(MediaGroup.TYPE_KIDS_HOME, getContext().getString(R.string.header_kids_home), BrowseSection.TYPE_ROW, R.drawable.icon_kids_home));
         mSectionsMapping.put(MediaGroup.TYPE_SPORTS, new BrowseSection(MediaGroup.TYPE_SPORTS, getContext().getString(R.string.header_sports), BrowseSection.TYPE_ROW, R.drawable.icon_sports));
+        // tech fork: no sports anywhere, keep the section disabled even if the profile had it on
+        getSidebarService().enableSection(MediaGroup.TYPE_SPORTS, false);
         mSectionsMapping.put(MediaGroup.TYPE_LIVE, new BrowseSection(MediaGroup.TYPE_LIVE, getContext().getString(R.string.badge_live), BrowseSection.TYPE_ROW, R.drawable.icon_live));
         mSectionsMapping.put(MediaGroup.TYPE_MY_VIDEOS, new BrowseSection(MediaGroup.TYPE_MY_VIDEOS, getContext().getString(R.string.my_videos), BrowseSection.TYPE_GRID, R.drawable.icon_playlist));
         mSectionsMapping.put(MediaGroup.TYPE_GAMING, new BrowseSection(MediaGroup.TYPE_GAMING, getContext().getString(R.string.header_gaming), BrowseSection.TYPE_ROW, R.drawable.icon_gaming));
@@ -269,6 +273,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private void initLocalGridMapping() {
         mLocalGridMappings.put(MediaGroup.TYPE_PLAYBACK_QUEUE, () -> Playlist.instance().getAllReversed());
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_CHANNELS, this::getBlockedChannels);
+        mLocalGridMappings.put(27, VideoGroup::getOverflowVideos);
     }
 
     private List<Video> getBlockedChannels() {
@@ -645,6 +650,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private void updateSection(BrowseSection section) {
+        VideoGroup.clearOverflow(section.getId());
         switch (section.getType()) {
             case BrowseSection.TYPE_GRID:
             case BrowseSection.TYPE_SHORTS_GRID:
@@ -719,6 +725,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         
         getView().showProgressBar(true);
 
+        if (section.getId() == MediaGroup.TYPE_HOME) {
+            loadSubscribedChannels();
+        }
+
         VideoGroup firstGroup = VideoGroup.from(section);
         firstGroup.setAction(VideoGroup.ACTION_REPLACE);
         getView().updateSection(firstGroup);
@@ -737,6 +747,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                             getView().showProgressBar(false);
 
                             filterHomeIfNeeded(mediaGroups);
+
 
                             for (MediaGroup mediaGroup : mediaGroups) {
                                 if (mediaGroup.isEmpty()) {
@@ -1022,6 +1033,38 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         return result != null ? result : previousSection;
     }
 
+    private boolean mSubscriptionsLoaded;
+
+    /** Used to keep new uploads from subscribed channels visible on Home. */
+    private void loadSubscribedChannels() {
+        if (mSubscriptionsLoaded) {
+            return;
+        }
+        mSubscriptionsLoaded = true;
+        try {
+            Observable<MediaGroup> subscriptions = getContentService().getSubscriptionsObserve();
+            if (subscriptions == null) {
+                return;
+            }
+            subscriptions.subscribe(
+                    group -> {
+                        List<String> ids = new ArrayList<>();
+                        if (group != null && group.getMediaItems() != null) {
+                            for (MediaItem item : group.getMediaItems()) {
+                                Video video = Video.from(item);
+                                if (video.channelId != null && !ids.contains(video.channelId)) {
+                                    ids.add(video.channelId);
+                                }
+                            }
+                        }
+                        VideoGroup.setSubscribedChannelIds(ids);
+                    },
+                    error -> Log.e(TAG, "loadSubscribedChannels failed: " + error));
+        } catch (Exception e) {
+            Log.e(TAG, "loadSubscribedChannels: " + e);
+        }
+    }
+
     private void filterHomeIfNeeded(List<MediaGroup> mediaGroups) {
         if (mediaGroups == null || !isHomeSection()) {
             return;
@@ -1033,6 +1076,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                 "News", // Top news
                 "news", // Top news
                 "NBA TV", // Sports
+                "Sports", // Sports rows
+                "ESPN", // Sports
+                "Sky Sports", // Sports
+                "TNT Sports", // Sports
                 "The Life of a Showgirl", // Taylor Swift ADS
                 "FIFA", // Sports (FIFA World Cup 2026™)
                 "FORMULA 1" // Sports (FORMULA 1 BRITISH GRAND PRIX)
