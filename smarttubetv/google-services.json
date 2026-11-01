@@ -1,98 +1,26 @@
 {
   "project_info": {
-    "project_number": "431299132531",
-    "firebase_url": "https://smarttube-tv.firebaseio.com",
-    "project_id": "smarttube-tv",
-    "storage_bucket": "smarttube-tv.firebasestorage.app"
+    "project_number": "930035122324",
+    "project_id": "smarttube-tech",
+    "storage_bucket": "smarttube-tech.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:431299132531:android:142c1f934017b678cd7e06",
+        "mobilesdk_app_id": "1:930035122324:android:62f5545784760a569b3481",
         "android_client_info": {
-          "package_name": "app.smarttube.stable"
+          "package_name": "org.smarttube.tech"
         }
       },
-      "oauth_client": [
-        {
-          "client_id": "431299132531-hfd0kvpr6nkeuvkbr37kf1sbau626mr1.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
+      "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyCNXymxUj6ZzmY7WtuhPsWreRHmvMGCVSM"
-        },
-        {
-          "current_key": "AIzaSyDGtSwgX8rNR8wpQXRRCTDUs4kehsRvfEg"
+          "current_key": "AIzaSyBp-09LtxyO9WSdKvbeaLmzO_b5Vs6HDdg"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "431299132531-hfd0kvpr6nkeuvkbr37kf1sbau626mr1.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:431299132531:android:0c0bc4ac02047b30cd7e06",
-        "android_client_info": {
-          "package_name": "org.smarttube.beta"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "431299132531-hfd0kvpr6nkeuvkbr37kf1sbau626mr1.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDGtSwgX8rNR8wpQXRRCTDUs4kehsRvfEg"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "431299132531-hfd0kvpr6nkeuvkbr37kf1sbau626mr1.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:431299132531:android:41bf2e0686efe091cd7e06",
-        "android_client_info": {
-          "package_name": "org.smarttube.stable"
-        }
-      },
-      "oauth_client": [
-        {
-          "client_id": "431299132531-hfd0kvpr6nkeuvkbr37kf1sbau626mr1.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDGtSwgX8rNR8wpQXRRCTDUs4kehsRvfEg"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "431299132531-hfd0kvpr6nkeuvkbr37kf1sbau626mr1.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
+          "other_platform_oauth_client": []
         }
       }
     }
