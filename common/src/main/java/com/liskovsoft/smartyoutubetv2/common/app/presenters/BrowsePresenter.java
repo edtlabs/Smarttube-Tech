@@ -258,10 +258,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mSectionsMapping.put(MediaGroup.TYPE_USER_PLAYLISTS, new BrowseSection(MediaGroup.TYPE_USER_PLAYLISTS, getContext().getString(R.string.header_playlists), BrowseSection.TYPE_ROW, R.drawable.icon_playlist, false));
         mSectionsMapping.put(MediaGroup.TYPE_NOTIFICATIONS, new BrowseSection(MediaGroup.TYPE_NOTIFICATIONS, getContext().getString(R.string.header_notifications), BrowseSection.TYPE_GRID, R.drawable.icon_notification, false));
         mSectionsMapping.put(MediaGroup.TYPE_PLAYBACK_QUEUE, new BrowseSection(MediaGroup.TYPE_PLAYBACK_QUEUE, getContext().getString(R.string.playback_queue_category_title), BrowseSection.TYPE_GRID, R.drawable.icon_queue, false));
-        mSectionsMapping.put(TechSection.TYPE_TECHNOLOGY, new BrowseSection(TechSection.TYPE_TECHNOLOGY, getContext().getString(R.string.header_technology), BrowseSection.TYPE_ROW, R.drawable.icon_news));
-        mSectionsMapping.put(TechSection.TYPE_SUSTAINABILITY, new BrowseSection(TechSection.TYPE_SUSTAINABILITY, getContext().getString(R.string.header_sustainability), BrowseSection.TYPE_ROW, R.drawable.icon_home));
-        mSectionsMapping.put(TechSection.TYPE_FOOD, new BrowseSection(TechSection.TYPE_FOOD, getContext().getString(R.string.header_food), BrowseSection.TYPE_ROW, R.drawable.icon_music));
-        mSectionsMapping.put(TechSection.TYPE_OTHER, new BrowseSection(TechSection.TYPE_OTHER, getContext().getString(R.string.header_other), BrowseSection.TYPE_ROW, R.drawable.icon_playlist));
+        mSectionsMapping.put(TechSection.TYPE_TECHNOLOGY, new BrowseSection(TechSection.TYPE_TECHNOLOGY, getContext().getString(R.string.header_technology), BrowseSection.TYPE_ROW, R.drawable.icon_technology));
+        mSectionsMapping.put(TechSection.TYPE_SUSTAINABILITY, new BrowseSection(TechSection.TYPE_SUSTAINABILITY, getContext().getString(R.string.header_sustainability), BrowseSection.TYPE_ROW, R.drawable.icon_sustainability));
+        mSectionsMapping.put(TechSection.TYPE_FOOD, new BrowseSection(TechSection.TYPE_FOOD, getContext().getString(R.string.header_food), BrowseSection.TYPE_ROW, R.drawable.icon_food));
+        mSectionsMapping.put(TechSection.TYPE_OTHER, new BrowseSection(TechSection.TYPE_OTHER, getContext().getString(R.string.header_other), BrowseSection.TYPE_ROW, R.drawable.icon_other));
 
         // tech fork: keep only the requested lineup, plus Home, Shorts, Channels, Subscriptions, History, Playlists and Settings
         for (int sectionId : new int[] {MediaGroup.TYPE_TRENDING, MediaGroup.TYPE_KIDS_HOME, MediaGroup.TYPE_GAMING,
