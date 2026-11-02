@@ -118,15 +118,14 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             {"Street food", "street food"},
             {"Baking & desserts", "baking dessert recipe"}
     };
-    /** The owner's genres. Row titles name the genre, which is what the Music filter checks. */
+    /** The owner's SmartTube genres. Row titles name the genre, which is what the Music filter checks. */
     private static final String[][] MUSIC_ROWS = {
             {"New Hip-Hop", "new hip hop song official video"},
             {"New Rap", "new rap song official music video"},
-            {"Trap & Southern Rap", "new southern trap rap song official video"},
+            {"New Trap", "new trap song official video"},
             {"New R&B", "new r&b song official video"},
-            {"Slow Jams & Slow R&B", "new slow jam r&b song"},
-            {"Neo-Soul", "new neo soul song"},
-            {"Contemporary Jazz", "new contemporary jazz single"}
+            {"Slow R&B", "new slow r&b song"},
+            {"Neo-Soul", "new neo soul song"}
     };
 
     private BrowsePresenter(Context context) {

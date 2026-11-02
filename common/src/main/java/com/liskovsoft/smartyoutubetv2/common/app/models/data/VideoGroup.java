@@ -48,10 +48,8 @@ public class VideoGroup {
     private static final Pattern RELATIVE_DATE_PATTERN = Pattern.compile("(\\d{1,6})\\s+(second|minute|hour|day|week|month|year)s?\\s+ago", Pattern.CASE_INSENSITIVE);
     private static final Pattern PORK_TITLE_PATTERN = Pattern.compile("pork|bacon|\\bham\\b|\\blard\\b|prosciutto|pancetta|chorizo|carnitas|char siu|spare ribs?", Pattern.CASE_INSENSITIVE);
     private static final Pattern SPORTS_PATTERN = Pattern.compile("\\b(sports?|sporting|NFL|NBA|MLB|NHL|UFC|WWE|FIFA|UEFA|NASCAR|Formula\\s*1|Premier League|La Liga|Serie A|Bundesliga|Olympics?|ESPN|Sky Sports|DAZN|TSN|SportsCenter|world cup|super bowl|playoffs?|cricket|tennis|golf|boxing|MMA)\\b", Pattern.CASE_INSENSITIVE);
-    /** The owner's genres: hip-hop, rap (incl. trap/southern), R&B, slow jams, neo-soul and contemporary jazz. */
-    private static final Pattern MUSIC_GENRE_PATTERN = Pattern.compile("\\b(rap|r&b|r'n'b|rnb|rhythm and blues|hip[\\s-]?hop|trap|neo[\\s-]?soul|slow jams?|jazz|southern rap)\\b", Pattern.CASE_INSENSITIVE);
-    /** American music only. */
-    private static final Pattern FOREIGN_MUSIC_PATTERN = Pattern.compile("\\b(deutsch\\w*|german|french|fran[c\\u00e7]ais|afro[\\s-]?beats?|afro[\\s-]?swing|amapiano|naija|k[\\s-]?pop|j[\\s-]?pop|latin[oa]?|reggaeton|espa[n\\u00f1]ol|uk drill|uk rap|grime|bollywood|punjabi|hindi|desi|t[u\\u00fc]rk\\w*|arabic|russian|brazil\\w*|brasil\\w*|phonk|italian|polish|dutch)\\b", Pattern.CASE_INSENSITIVE);
+    /** The owner's SmartTube genres: rap, R&B (incl. slow R&B), hip-hop, trap and neo-soul. */
+    private static final Pattern MUSIC_GENRE_PATTERN = Pattern.compile("\\b(rap|r&b|r'n'b|rnb|rhythm and blues|hip[\\s-]?hop|trap|neo[\\s-]?soul|slow jams?)\\b", Pattern.CASE_INSENSITIVE);
     /** Songs only: no films, shows, talk or beat uploads on the Music shelf. */
     private static final Pattern NOT_A_SONG_PATTERN = Pattern.compile("\\b(full movie|movie|movies|film|trailer|episode|season \\d+|interview|podcast|reaction|reacts?|review|documentary|behind the scenes|vlog|livestream|live stream|news|breakdown|explained|tutorial|how to|type beat|instrumental|karaoke|8d audio|sped up|slowed|nightcore|loop|cover)\\b", Pattern.CASE_INSENSITIVE);
     /** Anything advertising a property transaction. */
@@ -885,7 +883,7 @@ public class VideoGroup {
                 || (author != null && SPORTS_PATTERN.matcher(author).find());
     }
     /**
-     * A single new song: no live radio, playlist/album tiles, mixes, films or talk, and American music only.
+     * A single new song: no live radio, playlist/album tiles, mixes, films or talk.
      */
     private static boolean isSong(Video video) {
         if (video.isLive || (video.getDurationMs() <= 0 && video.playlistId != null)) {
@@ -895,23 +893,11 @@ public class VideoGroup {
             return false;
         }
         String title = video.title != null ? video.title : "";
-        return !NOT_A_SONG_PATTERN.matcher(title).find()
-                && !FOREIGN_MUSIC_PATTERN.matcher(title + " " + video.getAuthor()).find()
-                && !hasNonLatinLetters(title);
+        return !NOT_A_SONG_PATTERN.matcher(title).find();
     }
 
-    /** Titles in Cyrillic, Arabic, Asian or Indic scripts aren't American releases. */
-    private static boolean hasNonLatinLetters(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c > 0x024F && Character.isLetter(c)) {
-                return true;
-            }
-        }
-        return false;
-    }
 
-    /** Hip-hop, rap, R&B, slow jams, neo-soul and contemporary jazz only. */
+    /** Rap, R&B, slow R&B, hip-hop, trap and neo-soul only. */
     private static boolean isMusicGenre(Video video, VideoGroup group) {
         String row = group.getTitle();
         if (row != null && MUSIC_GENRE_PATTERN.matcher(row).find()) {
