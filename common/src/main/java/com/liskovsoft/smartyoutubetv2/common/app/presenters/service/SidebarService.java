@@ -6,6 +6,7 @@ import android.content.Context;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.R;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.TechSection;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs;
 import com.liskovsoft.smartyoutubetv2.common.prefs.AppPrefs.ProfileChangeListener;
@@ -27,6 +28,14 @@ public class SidebarService implements ProfileChangeListener {
     private boolean mIsSettingsSectionEnabled;
     private int mBootSectionId;
     private final static int RESERVED_ID = 100;
+    private static final int[] REMOVED_SECTIONS = {
+            MediaGroup.TYPE_TRENDING, MediaGroup.TYPE_KIDS_HOME, MediaGroup.TYPE_GAMING, MediaGroup.TYPE_LIVE,
+            MediaGroup.TYPE_MY_VIDEOS, MediaGroup.TYPE_PLAYBACK_QUEUE, MediaGroup.TYPE_BLOCKED_CHANNELS, MediaGroup.TYPE_SPORTS,
+            MediaGroup.TYPE_SHORTS, TechSection.TYPE_SUBS
+    };
+    private static final int[] REQUESTED_SECTIONS = {
+            TechSection.TYPE_TECHNOLOGY, TechSection.TYPE_SUSTAINABILITY, TechSection.TYPE_FOOD, TechSection.TYPE_OTHER
+    };
 
     private SidebarService(Context context) {
         mContext = context.getApplicationContext();
@@ -238,21 +247,16 @@ public class SidebarService implements ProfileChangeListener {
     private void initSections() {
         mDefaultSections.put(R.string.header_notifications, MediaGroup.TYPE_NOTIFICATIONS);
         mDefaultSections.put(R.string.header_home, MediaGroup.TYPE_HOME);
-        mDefaultSections.put(R.string.header_shorts, MediaGroup.TYPE_SHORTS);
-        mDefaultSections.put(R.string.header_trending, MediaGroup.TYPE_TRENDING);
-        mDefaultSections.put(R.string.header_kids_home, MediaGroup.TYPE_KIDS_HOME);
-        mDefaultSections.put(R.string.header_sports, MediaGroup.TYPE_SPORTS);
-        mDefaultSections.put(R.string.badge_live, MediaGroup.TYPE_LIVE);
-        mDefaultSections.put(R.string.header_gaming, MediaGroup.TYPE_GAMING);
-        mDefaultSections.put(R.string.header_news, MediaGroup.TYPE_NEWS);
+        mDefaultSections.put(R.string.header_technology, TechSection.TYPE_TECHNOLOGY);
+        mDefaultSections.put(R.string.header_sustainability, TechSection.TYPE_SUSTAINABILITY);
+        mDefaultSections.put(R.string.header_food, TechSection.TYPE_FOOD);
         mDefaultSections.put(R.string.header_music, MediaGroup.TYPE_MUSIC);
+        mDefaultSections.put(R.string.header_news, MediaGroup.TYPE_NEWS);
+        mDefaultSections.put(R.string.header_other, TechSection.TYPE_OTHER);
         mDefaultSections.put(R.string.header_channels, MediaGroup.TYPE_CHANNEL_UPLOADS);
         mDefaultSections.put(R.string.header_subscriptions, MediaGroup.TYPE_SUBSCRIPTIONS);
         mDefaultSections.put(R.string.header_history, MediaGroup.TYPE_HISTORY);
-        mDefaultSections.put(R.string.header_blocked_channels, MediaGroup.TYPE_BLOCKED_CHANNELS);
         mDefaultSections.put(R.string.header_playlists, MediaGroup.TYPE_USER_PLAYLISTS);
-        mDefaultSections.put(R.string.my_videos, MediaGroup.TYPE_MY_VIDEOS);
-        mDefaultSections.put(R.string.playback_queue_category_title, MediaGroup.TYPE_PLAYBACK_QUEUE);
         mDefaultSections.put(R.string.header_settings, MediaGroup.TYPE_SETTINGS);
     }
 
@@ -260,10 +264,7 @@ public class SidebarService implements ProfileChangeListener {
         for (int sectionId : mDefaultSections.values()) {
             // Hidden sections
             enableSection(sectionId, !Helpers.equalsAny(sectionId, new int[] {
-                    MediaGroup.TYPE_NOTIFICATIONS,
-                    MediaGroup.TYPE_PLAYBACK_QUEUE,
-                    MediaGroup.TYPE_TRENDING,
-                    MediaGroup.TYPE_BLOCKED_CHANNELS
+                    MediaGroup.TYPE_NOTIFICATIONS
             }));
         }
     }
@@ -306,6 +307,16 @@ public class SidebarService implements ProfileChangeListener {
         enableSection(MediaGroup.TYPE_SETTINGS, true);
 
         cleanupPinnedItems();
+
+        // tech fork: drop retired sections from an existing profile
+        Helpers.removeIf(mPinnedItems, item -> item != null && Helpers.equalsAny(getSectionId(item), REMOVED_SECTIONS));
+
+        // tech fork: make sure the requested categories exist even on an existing profile
+        for (int sectionId : REQUESTED_SECTIONS) {
+            if (findPinnedItemIndex(sectionId) == -1) {
+                enableSection(sectionId, true);
+            }
+        }
     }
 
     private void transferOldPinnedItems() {

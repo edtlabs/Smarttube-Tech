@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="header_home">Home</string>
+    <string name="header_technology">Technology</string>
+    <string name="header_sustainability">Sustainability</string>
+    <string name="header_food">Food</string>
+    <string name="header_subs">SUBS</string>
+    <string name="header_other">Other</string>
     <string name="title_search">Search</string>
     <string name="header_subscriptions">Subscriptions</string>
     <string name="header_history">History</string>

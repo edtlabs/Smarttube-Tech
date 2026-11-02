@@ -1,6 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.app.presenters;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
+import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -17,6 +18,9 @@ import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.rx.RxHelper;
 import com.liskovsoft.smartyoutubetv2.common.R;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.BrowseSection;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.PersonalFeed;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.TechSection;
+import com.liskovsoft.smartyoutubetv2.common.app.models.data.TopicMediaGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Playlist;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsGroup;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.SettingsItem;
@@ -48,15 +52,20 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.common.utils.Utils;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.reactivex.Observable;
+import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.disposables.Disposable;
 
 public class BrowsePresenter extends BasePresenter<BrowseView> implements SectionPresenter, VideoGroupPresenter, AccountChangeListener {
@@ -79,6 +88,46 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private long mLastUpdateTimeMs = -1;
     private int mBootSectionIndex;
     private int mBootstrapSectionId = -1;
+    /** Online rows only search the last month; results are then sorted newest-first and history-filtered. */
+    private static final int RECENT_SEARCH = SearchOptions.UPLOAD_DATE_THIS_MONTH | SearchOptions.TYPE_VIDEO;
+    private static final int SIMILAR_HOME_BATCHES = 3;
+    private static final long SIMILAR_BUDGET_S = 10;
+    private static final String[][] TECHNOLOGY_ROWS = {
+            {"AI news", "AI news"},
+            {"Technology & DIY projects", "technology DIY projects"},
+            {"Tech in agriculture", "agriculture technology news"},
+            {"DePIN projects", "DePIN projects"},
+            {"Passive income (tech & crypto)", "crypto passive income projects"},
+            {"Autonomous agents", "autonomous AI agent platform Hermes"}
+    };
+    private static final String[][] SUSTAINABILITY_ROWS = {
+            {"Off-grid living", "off grid cabin solar power build"},
+            {"Green science", "renewable energy DIY build"},
+            {"Medicinal & herbal plants", "medicinal herb garden growing"},
+            {"Holistic medicine", "holistic medicine research discovery"},
+            {"DIY homesteading", "homestead DIY project build"},
+            {"Hydro & aquaponics", "hydroponics aquaponics build"},
+            {"Permaculture & food forests", "permaculture food forest project"},
+            {"Organic & companion planting", "organic garden companion planting"}
+    };
+    private static final String[][] FOOD_ROWS = {
+            {"Cooking & recipes", "cooking recipes"},
+            {"Soul food & Southern cooking", "soul food southern cooking recipe"},
+            {"Seafood", "seafood recipe cooking"},
+            {"Grilling", "grilling recipe"},
+            {"Street food", "street food"},
+            {"Baking & desserts", "baking dessert recipe"}
+    };
+    /** The owner's genres. Row titles name the genre, which is what the Music filter checks. */
+    private static final String[][] MUSIC_ROWS = {
+            {"New Hip-Hop", "new hip hop song official video"},
+            {"New Rap", "new rap song official music video"},
+            {"Trap & Southern Rap", "new southern trap rap song official video"},
+            {"New R&B", "new r&b song official video"},
+            {"Slow Jams & Slow R&B", "new slow jam r&b song"},
+            {"Neo-Soul", "new neo soul song"},
+            {"Contemporary Jazz", "new contemporary jazz single"}
+    };
 
     private BrowsePresenter(Context context) {
         super(context);
@@ -210,6 +259,16 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mSectionsMapping.put(MediaGroup.TYPE_USER_PLAYLISTS, new BrowseSection(MediaGroup.TYPE_USER_PLAYLISTS, getContext().getString(R.string.header_playlists), BrowseSection.TYPE_ROW, R.drawable.icon_playlist, false));
         mSectionsMapping.put(MediaGroup.TYPE_NOTIFICATIONS, new BrowseSection(MediaGroup.TYPE_NOTIFICATIONS, getContext().getString(R.string.header_notifications), BrowseSection.TYPE_GRID, R.drawable.icon_notification, false));
         mSectionsMapping.put(MediaGroup.TYPE_PLAYBACK_QUEUE, new BrowseSection(MediaGroup.TYPE_PLAYBACK_QUEUE, getContext().getString(R.string.playback_queue_category_title), BrowseSection.TYPE_GRID, R.drawable.icon_queue, false));
+        mSectionsMapping.put(TechSection.TYPE_TECHNOLOGY, new BrowseSection(TechSection.TYPE_TECHNOLOGY, getContext().getString(R.string.header_technology), BrowseSection.TYPE_ROW, R.drawable.icon_news));
+        mSectionsMapping.put(TechSection.TYPE_SUSTAINABILITY, new BrowseSection(TechSection.TYPE_SUSTAINABILITY, getContext().getString(R.string.header_sustainability), BrowseSection.TYPE_ROW, R.drawable.icon_home));
+        mSectionsMapping.put(TechSection.TYPE_FOOD, new BrowseSection(TechSection.TYPE_FOOD, getContext().getString(R.string.header_food), BrowseSection.TYPE_ROW, R.drawable.icon_music));
+        mSectionsMapping.put(TechSection.TYPE_OTHER, new BrowseSection(TechSection.TYPE_OTHER, getContext().getString(R.string.header_other), BrowseSection.TYPE_ROW, R.drawable.icon_playlist));
+
+        // tech fork: keep only the requested lineup, plus Home, Shorts, Channels, Subscriptions, History, Playlists and Settings
+        for (int sectionId : new int[] {MediaGroup.TYPE_TRENDING, MediaGroup.TYPE_KIDS_HOME, MediaGroup.TYPE_GAMING,
+                MediaGroup.TYPE_LIVE, MediaGroup.TYPE_MY_VIDEOS, MediaGroup.TYPE_PLAYBACK_QUEUE, MediaGroup.TYPE_BLOCKED_CHANNELS}) {
+            getSidebarService().enableSection(sectionId, false);
+        }
 
         if (getSidebarService().isSettingsSectionEnabled()) {
             mSectionsMapping.put(MediaGroup.TYPE_SETTINGS, new BrowseSection(MediaGroup.TYPE_SETTINGS, getContext().getString(R.string.header_settings), BrowseSection.TYPE_SETTINGS_GRID, R.drawable.icon_settings));
@@ -217,13 +276,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private void initRowAndGridMapping() {
-        mRowMapping.put(MediaGroup.TYPE_HOME, getContentService().getHomeObserve());
+        mRowMapping.put(MediaGroup.TYPE_HOME, Observable.concatEager(Arrays.asList(createCachedPersonalRow(MediaGroup.TYPE_HOME), getContentService().getHomeObserve())));
         mRowMapping.put(MediaGroup.TYPE_TRENDING, getContentService().getTrendingObserve());
         mRowMapping.put(MediaGroup.TYPE_KIDS_HOME, getContentService().getKidsHomeObserve());
         mRowMapping.put(MediaGroup.TYPE_SPORTS, getContentService().getSportsObserve());
         mRowMapping.put(MediaGroup.TYPE_LIVE, getContentService().getLiveObserve());
         mRowMapping.put(MediaGroup.TYPE_NEWS, getContentService().getNewsObserve());
-        mRowMapping.put(MediaGroup.TYPE_MUSIC, getContentService().getMusicObserve());
         mRowMapping.put(MediaGroup.TYPE_GAMING, getContentService().getGamingObserve());
         mRowMapping.put(MediaGroup.TYPE_USER_PLAYLISTS, getContentService().getPlaylistRowsObserve());
 
@@ -233,6 +291,123 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mGridMapping.put(MediaGroup.TYPE_CHANNEL_UPLOADS, getContentService().getSubscribedChannelsByNewContentObserve());
         mGridMapping.put(MediaGroup.TYPE_NOTIFICATIONS, getNotificationsService().getNotificationItemsObserve());
         mGridMapping.put(MediaGroup.TYPE_MY_VIDEOS, getContentService().getMyVideosObserve());
+
+        initTopicMappings();
+    }
+
+    private void initTopicMappings() {
+        // YouTube's own Music feed is not used: its shelves ("Your favorite artists", mixes, films) aren't the owner's genres.
+        mRowMapping.put(TechSection.TYPE_TECHNOLOGY, createCategoryRows(TechSection.TYPE_TECHNOLOGY, TECHNOLOGY_ROWS));
+        mRowMapping.put(TechSection.TYPE_SUSTAINABILITY, createCategoryRows(TechSection.TYPE_SUSTAINABILITY, SUSTAINABILITY_ROWS));
+        mRowMapping.put(TechSection.TYPE_FOOD, createCategoryRows(TechSection.TYPE_FOOD, FOOD_ROWS));
+        mRowMapping.put(MediaGroup.TYPE_MUSIC, createCategoryRows(MediaGroup.TYPE_MUSIC, MUSIC_ROWS));
+        mRowMapping.put(TechSection.TYPE_OTHER, Observable.concatEager(Arrays.asList(createPersonalRow(TechSection.TYPE_OTHER), createSimilarRow())));
+    }
+
+    /**
+     * The user's own new videos first, then one online row per topic search.<br/>
+     * Searches run in parallel; rows still appear in order, so later rows can skip what earlier ones showed.
+     */
+    private Observable<List<MediaGroup>> createCategoryRows(int sectionId, String[][] rows) {
+        List<Observable<List<MediaGroup>>> sources = new ArrayList<>();
+        sources.add(createPersonalRow(sectionId));
+
+        for (String[] row : rows) {
+            sources.add(searchTopic(row[0], row[1], RECENT_SEARCH).map(this::asRows));
+        }
+
+        return Observable.concatEager(sources);
+    }
+
+    /** Recent uploads from subscriptions and playlists that belong to the section. Also applies the server history. */
+    private Observable<List<MediaGroup>> createPersonalRow(int sectionId) {
+        // Deferred: the cached snapshot must be looked up on every load, not once at startup.
+        return Observable.defer(() -> PersonalFeed.load(getContentService()))
+                .map(snapshot -> {
+                    VideoGroup.setHistoryIds(snapshot.historyIds);
+                    return asRows(PersonalFeed.rowFor(snapshot, sectionId));
+                })
+                .onErrorReturn(error -> new ArrayList<>());
+    }
+
+    /**
+     * Home must not wait for the own-sources load: it shows the row only when a snapshot is cached,
+     * and otherwise starts the load in the background so the next visit (and the categories) find it ready.
+     */
+    private Observable<List<MediaGroup>> createCachedPersonalRow(int sectionId) {
+        return Observable.defer(() -> {
+            PersonalFeed.Snapshot snapshot = PersonalFeed.peek();
+
+            if (snapshot == null) {
+                PersonalFeed.load(getContentService()).subscribe(
+                        loaded -> VideoGroup.setHistoryIds(loaded.historyIds),
+                        error -> Log.e(TAG, "Own videos prefetch failed: %s", error.getMessage()));
+                return Observable.just(new ArrayList<MediaGroup>());
+            }
+
+            VideoGroup.setHistoryIds(snapshot.historyIds);
+            return Observable.just(asRows(PersonalFeed.rowFor(snapshot, sectionId)));
+        });
+    }
+
+    /** Recommendations YouTube builds from the watch history, minus what Home filters out anyway, merged into one row. */
+    private Observable<List<MediaGroup>> createSimilarRow() {
+        // Home arrives in batches (one per page/shelf): take the first few and merge them.
+        return getContentService().getHomeObserve()
+                .take(SIMILAR_HOME_BATCHES)
+                .takeUntil(Observable.timer(SIMILAR_BUDGET_S, TimeUnit.SECONDS))
+                .toList()
+                .toObservable()
+                .observeOn(AndroidSchedulers.mainThread())
+                .map(batches -> {
+                    List<MediaItem> items = new ArrayList<>();
+                    Set<String> ids = new HashSet<>();
+                    for (List<MediaGroup> groups : batches) {
+                        List<MediaGroup> rows = new ArrayList<>(groups);
+                        removeUnwantedHomeRows(rows);
+                        for (MediaGroup group : rows) {
+                            addUniqueItems(group, items, ids);
+                        }
+                    }
+                    return asRows(new TopicMediaGroup(VideoGroup.SIMILAR_ROW_TITLE, items));
+                })
+                .onErrorReturn(error -> new ArrayList<>());
+    }
+
+    /** A mutable list: the row loader may filter it. */
+    private List<MediaGroup> asRows(MediaGroup group) {
+        List<MediaGroup> rows = new ArrayList<>();
+        if (group != null && !group.isEmpty()) {
+            rows.add(group);
+        }
+        return rows;
+    }
+
+    private static void addUniqueItems(MediaGroup group, List<MediaItem> items, Set<String> ids) {
+        if (group == null || group.getMediaItems() == null) {
+            return;
+        }
+
+        for (MediaItem item : group.getMediaItems()) {
+            if (item != null && item.getVideoId() != null && ids.add(item.getVideoId())) {
+                items.add(item);
+            }
+        }
+    }
+
+    private Observable<MediaGroup> searchTopic(String title, String query, int options) {
+        return getContentService().getSearchObserve(query, options)
+                .map(groups -> {
+                    List<MediaItem> items = new ArrayList<>();
+                    Set<String> ids = new HashSet<>();
+
+                    for (MediaGroup group : groups) {
+                        addUniqueItems(group, items, ids);
+                    }
+
+                    return (MediaGroup) new TopicMediaGroup(title, items);
+                })
+                .onErrorReturn(error -> new TopicMediaGroup(title, Collections.<MediaItem>emptyList()));
     }
 
     private void initPinnedSections() {
@@ -273,7 +448,6 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     private void initLocalGridMapping() {
         mLocalGridMappings.put(MediaGroup.TYPE_PLAYBACK_QUEUE, () -> Playlist.instance().getAllReversed());
         mLocalGridMappings.put(MediaGroup.TYPE_BLOCKED_CHANNELS, this::getBlockedChannels);
-        mLocalGridMappings.put(27, VideoGroup::getOverflowVideos);
     }
 
     private List<Video> getBlockedChannels() {
@@ -548,11 +722,13 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         enableSection(MediaGroup.TYPE_USER_PLAYLISTS, enable);
         enableSection(MediaGroup.TYPE_SUBSCRIPTIONS, enable);
         enableSection(MediaGroup.TYPE_CHANNEL_UPLOADS, enable);
-        enableSection(MediaGroup.TYPE_GAMING, enable);
+        enableSection(TechSection.TYPE_TECHNOLOGY, enable);
+        enableSection(TechSection.TYPE_SUSTAINABILITY, enable);
+        enableSection(TechSection.TYPE_FOOD, enable);
+        enableSection(TechSection.TYPE_OTHER, enable);
         enableSection(MediaGroup.TYPE_MUSIC, enable);
         enableSection(MediaGroup.TYPE_NEWS, enable);
         enableSection(MediaGroup.TYPE_HOME, enable);
-        enableSection(MediaGroup.TYPE_TRENDING, enable);
         enableSection(MediaGroup.TYPE_SHORTS, enable);
     }
 
@@ -650,7 +826,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private void updateSection(BrowseSection section) {
-        VideoGroup.clearOverflow(section.getId());
+        VideoGroup.startSectionLoad(section.getId());
         switch (section.getType()) {
             case BrowseSection.TYPE_GRID:
             case BrowseSection.TYPE_SHORTS_GRID:
@@ -725,10 +901,6 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         
         getView().showProgressBar(true);
 
-        if (section.getId() == MediaGroup.TYPE_HOME) {
-            loadSubscribedChannels();
-        }
-
         VideoGroup firstGroup = VideoGroup.from(section);
         firstGroup.setAction(VideoGroup.ACTION_REPLACE);
         getView().updateSection(firstGroup);
@@ -756,6 +928,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                                 }
 
                                 VideoGroup videoGroup = VideoGroup.from(mediaGroup, section, groupIndex.incrementAndGet());
+
+                                // A search row has no next page, so a row the filters emptied stays empty: don't show its header.
+                                if (videoGroup.isEmpty() && mediaGroup instanceof TopicMediaGroup) {
+                                    continue;
+                                }
 
                                 if (TextUtils.isEmpty(videoGroup.getTitle())) {
                                     videoGroup.setTitle(getContext().getString(R.string.suggestions));
@@ -842,6 +1019,11 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
         if (getCurrentSection() != null && mLocalGridMappings.containsKey(getCurrentSection().getId())) {
             Log.d(TAG, "Local grid section doesn't assume a continuation...");
+            return;
+        }
+
+        if (group.getMediaGroup() instanceof TopicMediaGroup) {
+            // Search-backed rows are complete: a continuation would only send a request with an empty page key.
             return;
         }
 
@@ -1033,43 +1215,15 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         return result != null ? result : previousSection;
     }
 
-    private boolean mSubscriptionsLoaded;
-
-    /** Used to keep new uploads from subscribed channels visible on Home. */
-    private void loadSubscribedChannels() {
-        if (mSubscriptionsLoaded) {
-            return;
-        }
-        mSubscriptionsLoaded = true;
-        try {
-            Observable<MediaGroup> subscriptions = getContentService().getSubscriptionsObserve();
-            if (subscriptions == null) {
-                return;
-            }
-            subscriptions.subscribe(
-                    group -> {
-                        List<String> ids = new ArrayList<>();
-                        if (group != null && group.getMediaItems() != null) {
-                            for (MediaItem item : group.getMediaItems()) {
-                                Video video = Video.from(item);
-                                if (video.channelId != null && !ids.contains(video.channelId)) {
-                                    ids.add(video.channelId);
-                                }
-                            }
-                        }
-                        VideoGroup.setSubscribedChannelIds(ids);
-                    },
-                    error -> Log.e(TAG, "loadSubscribedChannels failed: " + error));
-        } catch (Exception e) {
-            Log.e(TAG, "loadSubscribedChannels: " + e);
-        }
-    }
-
     private void filterHomeIfNeeded(List<MediaGroup> mediaGroups) {
         if (mediaGroups == null || !isHomeSection()) {
             return;
         }
 
+        removeUnwantedHomeRows(mediaGroups);
+    }
+
+    private void removeUnwantedHomeRows(List<MediaGroup> mediaGroups) {
         Helpers.removeIf(mediaGroups, value -> Helpers.containsAny(
                 value.getTitle(),
                 "Primetime", // Free movies and shows row
@@ -1186,6 +1340,10 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     @Override
     public void onAccountChanged(Account account) {
         Log.d(TAG, "On account changed");
+
+        // Another account has other subscriptions, playlists and history.
+        PersonalFeed.invalidate();
+        VideoGroup.setHistoryIds(null);
 
         if (getView() == null) {
             return;

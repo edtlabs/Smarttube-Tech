@@ -109,7 +109,8 @@ public class ExoPlayerInitializer {
         // Default values
         int minBufferMs = 30_000;
         int maxBufferMs = 30_000;
-        int bufferForPlaybackMs = 2_500;
+        // tech fork: start after 1 s of media instead of 2.5 s; stalls still refill to 5 s (after-rebuffer value)
+        int bufferForPlaybackMs = 1_000;
         int bufferForPlaybackAfterRebufferMs = 5_000;
 
         switch (mPlayerData.getVideoBufferType()) {
