@@ -91,6 +91,14 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     /** Online rows only search the last month; results are then sorted newest-first and history-filtered. */
     private static final int RECENT_SEARCH = SearchOptions.UPLOAD_DATE_THIS_MONTH | SearchOptions.TYPE_VIDEO;
     private static final int SIMILAR_HOME_BATCHES = 3;
+    /** Searches in flight at once: the shared network pool is small and runs overflow on the UI thread. */
+    private static final int MAX_PARALLEL_ROWS = 3;
+    /** Rows never wait longer than this for the own-videos row; it is cached for the next visit anyway. */
+    private static final long PERSONAL_ROW_WAIT_S = 4;
+    /** Automatic "fill the row" page requests per row and load; filters can keep a row short forever. */
+    private static final int MAX_AUTO_CONTINUATIONS = 3;
+    private final Set<Integer> mExhaustedGroups = new HashSet<>();
+    private final Map<Integer, Integer> mAutoContinuations = new HashMap<>();
     private static final long SIMILAR_BUDGET_S = 10;
     private static final String[][] TECHNOLOGY_ROWS = {
             {"AI news", "AI news"},
@@ -275,7 +283,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     }
 
     private void initRowAndGridMapping() {
-        mRowMapping.put(MediaGroup.TYPE_HOME, Observable.concatEager(Arrays.asList(createCachedPersonalRow(MediaGroup.TYPE_HOME), getContentService().getHomeObserve())));
+        mRowMapping.put(MediaGroup.TYPE_HOME, Observable.concatEager(Arrays.asList(createCachedPersonalRow(MediaGroup.TYPE_HOME), getContentService().getHomeObserve()), MAX_PARALLEL_ROWS, 1));
         mRowMapping.put(MediaGroup.TYPE_TRENDING, getContentService().getTrendingObserve());
         mRowMapping.put(MediaGroup.TYPE_KIDS_HOME, getContentService().getKidsHomeObserve());
         mRowMapping.put(MediaGroup.TYPE_SPORTS, getContentService().getSportsObserve());
@@ -300,7 +308,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         mRowMapping.put(TechSection.TYPE_SUSTAINABILITY, createCategoryRows(TechSection.TYPE_SUSTAINABILITY, SUSTAINABILITY_ROWS));
         mRowMapping.put(TechSection.TYPE_FOOD, createCategoryRows(TechSection.TYPE_FOOD, FOOD_ROWS));
         mRowMapping.put(MediaGroup.TYPE_MUSIC, createCategoryRows(MediaGroup.TYPE_MUSIC, MUSIC_ROWS));
-        mRowMapping.put(TechSection.TYPE_OTHER, Observable.concatEager(Arrays.asList(createPersonalRow(TechSection.TYPE_OTHER), createSimilarRow())));
+        mRowMapping.put(TechSection.TYPE_OTHER, Observable.concatEager(Arrays.asList(createPersonalRow(TechSection.TYPE_OTHER), createSimilarRow()), MAX_PARALLEL_ROWS, 1));
     }
 
     /**
@@ -315,13 +323,15 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             sources.add(searchTopic(row[0], row[1], RECENT_SEARCH).map(this::asRows));
         }
 
-        return Observable.concatEager(sources);
+        return Observable.concatEager(sources, MAX_PARALLEL_ROWS, 1);
     }
 
     /** Recent uploads from subscriptions and playlists that belong to the section. Also applies the server history. */
     private Observable<List<MediaGroup>> createPersonalRow(int sectionId) {
         // Deferred: the cached snapshot must be looked up on every load, not once at startup.
         return Observable.defer(() -> PersonalFeed.load(getContentService()))
+                // Keeps loading (and fills the cache) in the background when this gives up.
+                .timeout(PERSONAL_ROW_WAIT_S, TimeUnit.SECONDS, AndroidSchedulers.mainThread())
                 .map(snapshot -> {
                     VideoGroup.setHistoryIds(snapshot.historyIds);
                     return asRows(PersonalFeed.rowFor(snapshot, sectionId));
@@ -826,6 +836,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
 
     private void updateSection(BrowseSection section) {
         VideoGroup.startSectionLoad(section.getId());
+        mExhaustedGroups.clear();
+        mAutoContinuations.clear();
         switch (section.getType()) {
             case BrowseSection.TYPE_GRID:
             case BrowseSection.TYPE_SHORTS_GRID:
@@ -1021,8 +1033,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             return;
         }
 
-        if (group.getMediaGroup() instanceof TopicMediaGroup) {
-            // Search-backed rows are complete: a continuation would only send a request with an empty page key.
+        if (group.getMediaGroup() instanceof TopicMediaGroup || mExhaustedGroups.contains(group.getId())) {
+            // Search-backed rows are complete, and an exhausted row has no next page: don't ask again.
             return;
         }
 
@@ -1058,6 +1070,7 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
                         },
                         error -> {
                             Log.e(TAG, "continueGroup error: %s", error.getMessage());
+                            mExhaustedGroups.add(group.getId());
                             if (getView() != null) {
                                 getView().showProgressBar(false);
                             }
@@ -1106,9 +1119,18 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
      * Most tiny ui has 8 cards in a row or 24 in grid.
      */
     private void continueGroupIfNeeded(VideoGroup group, boolean showLoading) {
-        if (MediaServiceManager.instance().shouldContinueTheGroup(getContext(), group, isGridSection())) {
-            continueGroup(group, showLoading);
+        if (group == null || !MediaServiceManager.instance().shouldContinueTheGroup(getContext(), group, isGridSection())) {
+            return;
         }
+
+        // The filters can keep a row short page after page: stop fetching after a few tries.
+        int attempts = mAutoContinuations.containsKey(group.getId()) ? mAutoContinuations.get(group.getId()) : 0;
+        if (attempts >= MAX_AUTO_CONTINUATIONS) {
+            return;
+        }
+        mAutoContinuations.put(group.getId(), attempts + 1);
+
+        continueGroup(group, showLoading);
     }
 
     private void disposeActions() {

@@ -180,6 +180,7 @@ public final class PersonalFeed {
         } catch (Exception e) {
             Log.e(TAG, "Subscriptions unavailable: %s", e.getMessage());
         }
+        Log.d(TAG, "Subscriptions: %s videos", result.size());
         return result;
     }
 
@@ -219,7 +220,7 @@ public final class PersonalFeed {
     private static boolean reachesPastMonth(List<MediaItem> items) {
         for (int i = items.size() - 1; i >= 0; i--) {
             MediaItem item = items.get(i);
-            long ageMs = item != null ? VideoGroup.parseAgeMs(item.getProductionDate()) : -1;
+            long ageMs = item != null ? VideoGroup.parseAgeMs(VideoGroup.dateTextOf(item)) : -1;
             if (ageMs != -1) {
                 return ageMs >= VideoGroup.MAX_RECENT_AGE_MS;
             }

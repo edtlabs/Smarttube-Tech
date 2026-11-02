@@ -549,6 +549,7 @@ public class VideoGroup {
         }
         boolean isPersonalRow = PersonalFeed.ROW_TITLE.equals(videoGroup.getTitle());
         Map<String, Integer> authorCounts = new HashMap<>();
+        int watched = 0, outdated = 0, offered = 0, notSong = 0;
         sortFreshFirst(videos, sectionId);
         for (Video video : videos) {
             if (video == null || video.isEmpty() || videoGroup.getSize() >= rowLimit(sectionId)) {
@@ -570,9 +571,13 @@ public class VideoGroup {
             if (keep && isMusic) {
                 // Search rows name the genre in their title; own videos must name it themselves.
                 keep = isSong(video) && isMusicGenre(video, videoGroup);
+                notSong += keep ? 0 : 1;
             }
 
             if (!keep) {
+                watched += isWatched(video) ? 1 : 0;
+                outdated += isOutdated(video, sectionId) ? 1 : 0;
+                offered += isAlreadyOffered(video, sectionId) ? 1 : 0;
                 continue;
             }
 
@@ -580,6 +585,9 @@ public class VideoGroup {
             markOffered(sectionId, video);
             countAuthor(video, authorCounts, sectionId);
         }
+
+        Log.d(TAG, "Row '%s' (section %s): %s in, %s kept; dropped watched=%s old/undated=%s repeat=%s notSong=%s",
+                videoGroup.getTitle(), sectionId, videos.size(), videoGroup.getSize(), watched, outdated, offered, notSong);
     }
 
     private static void addGridItems(VideoGroup videoGroup, List<Video> videos, int sectionId) {
@@ -674,21 +682,40 @@ public class VideoGroup {
     }
 
     private static long ageOrMax(Video video) {
-        long ageMs = video.mediaItem != null ? parseAgeMs(video.mediaItem.getProductionDate()) : -1L;
+        long ageMs = video.mediaItem != null ? parseAgeMs(dateTextOf(video.mediaItem)) : -1L;
         return ageMs != -1 ? ageMs : Long.MAX_VALUE;
+    }
+
+    /**
+     * The upload date as YouTube shows it. TV tiles often leave the published field empty
+     * and put the date in the info line instead ("Channel \u2022 12K views \u2022 3 days ago").
+     */
+    static String dateTextOf(MediaItem item) {
+        if (item == null) {
+            return null;
+        }
+        String published = item.getProductionDate();
+        if (published != null && !published.trim().isEmpty()) {
+            return published;
+        }
+        CharSequence info = item.getSecondTitle();
+        return info != null ? info.toString() : null;
     }
 
     static boolean isOutdated(Video video, int sectionId) {
         if (video == null || video.mediaItem == null || !isNewestFirstSection(sectionId)) {
             return false;
         }
-        String date = video.mediaItem.getProductionDate();
-        if (date == null || date.trim().isEmpty() || date.toLowerCase(Locale.ROOT).contains("watching")) {
-            // Categories only take what is provably new; an undated tile or a live stream can be years old.
-            return isStrictSection(sectionId);
+        long ageMs = parseAgeMs(dateTextOf(video.mediaItem));
+        if (ageMs != -1) {
+            return ageMs >= MAX_RECENT_AGE_MS;
         }
-        long ageMs = parseAgeMs(date);
-        return ageMs == -1 || ageMs >= MAX_RECENT_AGE_MS;
+        // No readable date. Categories only take what is provably new: an undated tile or a live stream can be years old.
+        // Elsewhere keep the old rule: an empty or live date passes, an unreadable one doesn't.
+        String published = video.mediaItem.getProductionDate();
+        boolean hasPublished = published != null && !published.trim().isEmpty()
+                && !published.toLowerCase(Locale.ROOT).contains("watching");
+        return isStrictSection(sectionId) || hasPublished;
     }
 
     private static boolean isStrictSection(int id) {
