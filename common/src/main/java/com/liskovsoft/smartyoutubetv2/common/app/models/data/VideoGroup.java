@@ -46,6 +46,8 @@ public class VideoGroup {
     private static final int MAX_SHOWN_IDS = 3000;
     private static final Pattern ABSOLUTE_DATE_PATTERN = Pattern.compile("([A-Za-z]{3,9})\\.?\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?\\b");
     private static final Pattern RELATIVE_DATE_PATTERN = Pattern.compile("(\\d{1,6})\\s+(second|minute|hour|day|week|month|year)s?\\s+ago", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ISO_DATE_PATTERN = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})");
+    private static final Pattern DAY_FIRST_DATE_PATTERN = Pattern.compile("(\\d{1,2})\\.?\\s+([A-Za-z]{3,9})\\.?,?\\s+(\\d{4})");
     private static final Pattern PORK_TITLE_PATTERN = Pattern.compile("pork|bacon|\\bham\\b|\\blard\\b|prosciutto|pancetta|chorizo|carnitas|char siu|spare ribs?", Pattern.CASE_INSENSITIVE);
     private static final Pattern SPORTS_PATTERN = Pattern.compile("\\b(sports?|sporting|NFL|NBA|MLB|NHL|UFC|WWE|FIFA|UEFA|NASCAR|Formula\\s*1|Premier League|La Liga|Serie A|Bundesliga|Olympics?|ESPN|Sky Sports|DAZN|TSN|SportsCenter|world cup|super bowl|playoffs?|cricket|tennis|golf|boxing|MMA)\\b", Pattern.CASE_INSENSITIVE);
     /** The owner's SmartTube genres: rap, R&B (incl. slow R&B), hip-hop, trap and neo-soul. */
@@ -58,13 +60,27 @@ public class VideoGroup {
     /** Dictionary-style explainers instead of projects. */
     private static final Pattern DEFINITION_PATTERN = Pattern.compile("\\b(what is|what are|what's|explained|explainer|definition|define|meaning of|dictionary|terminology|introduction to|intro to|crash course)\\b|\\b101\\b", Pattern.CASE_INSENSITIVE);
     /** Long-form mixes and playlists, not songs. */
-    private static final Pattern MUSIC_MIX_PATTERN = Pattern.compile("\\b(mix|mixtape|megamix|playlist|compilation|nonstop|non-stop|full album|album|dj set|hour|hours|best of)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MUSIC_MIX_PATTERN = Pattern.compile("\\b(mix|mixtape|megamix|playlist|compilation|nonstop|non-stop|full album|album|dj set|hour|hours|best of|new music|top music|top\\s*\\d+|greatest hits|throwbacks?|songs? of the|volume\\s*\\d+|vol\\.?\\s*\\d+)\\b", Pattern.CASE_INSENSITIVE);
+    /** Food shelves are searches; YouTube pads them with talk shows and music channels. The title must name food. */
+    private static final Pattern FOOD_TOPIC_PATTERN = Pattern.compile("\\b(recipes?|cook|cooks|cooking|cooked|chef|food|foods|foodie|meal|meals|meal prep|dish|dishes|kitchen|bake|baking|baked|grill|grilled|grilling|bbq|barbecue|smoker|smoked|dinner|breakfast|brunch|lunch|soup|stew|gumbo|cuisine|restaurant|street food|taste test|mukbang|sauce|seafood|steak|shrimp|crab|lobster|salmon|wings|burger|pasta|pizza|dessert|cake|bread|air fryer|cast iron|soul food|vegan|fried|frying|snack|eggs?|chicken|beef|rice|noodles?|tacos?|curry|cheese|butter|potato\\w*|tomato\\w*|avocado|oats?|pancakes?|waffles?|sandwich\\w*|salad|smoothie|chocolate|ice cream|donuts?|pies?|cookies|brownies|toast|chili|biscuits?|gravy|mac (?:and|&) cheese|collard\\w*|okra)\\b", Pattern.CASE_INSENSITIVE);
+    /** Talk and radio shows name the artist but make no music. */
+    private static final Pattern TALK_SHOW_PATTERN = Pattern.compile("\\b(breakfast club|vlad ?tv|dj vlad|no jumper|akademiks|drink champs|shade ?45|hot ?97|power ?105|complex news|xxl|genius verified|bet awards|mtv news|radio show|radio station|podcast|talks? shows?|the shop)\\b", Pattern.CASE_INSENSITIVE);
+    /** Auto-generated official artist channels ("Artist - Topic"). */
+    private static final Pattern TOPIC_CHANNEL_PATTERN = Pattern.compile("\\btopic\\b", Pattern.CASE_INSENSITIVE);
+    /** Record labels and VEVO: a title claiming "official" proves nothing. */
+    private static final Pattern LABEL_CHANNEL_PATTERN = Pattern.compile("vevo|\\b(records?|recordings|record label|music group|entertainment|universal music|interscope|atlantic records|warner records|sony music|rca records|def jam|republic records|capitol records|columbia records|island records|motown|quality control|top dawg|aftermath|shady records|maybach|epic records|priority records|empire|300 entertainment|young money|ovo sound|grand hustle|freebandz|pglang|pg lang)\\b", Pattern.CASE_INSENSITIVE);
+    /** Foreign music by language, scene or label channel. American songs may name any country. */
+    private static final Pattern FOREIGN_MUSIC_PATTERN = Pattern.compile("[\\u0400-\\u04FF\\u0590-\\u06FF\\u0900-\\u0DFF\\u0E00-\\u0E7F\\u3040-\\u30FF\\u3400-\\u9FFF\\uAC00-\\uD7AF]|\\b(hindi|bollywood|punjabi|bhojpuri|tamil|telugu|malayalam|kannada|marathi|gujarati|urdu|desi|indian|pakistani|bangladeshi|bengali|sinhala|nepali|afrobeats?|amapiano|naija|k-?pop|j-?pop|c-?pop|mandarin|cantonese|chinese|thai|vietnamese|indonesian|filipino|tagalog|malay|turkish|arabic|persian|hebrew|espanol|espa\u00f1ol|portuguese|latin|reggaeton|corridos?|banda|salsa|bachata|cumbia|merengue|dancehall|reggae|soca|t-series|zee music|saregama|tips official|speed records|sony music india|desi music factory|yrf|aditya music|lahari|mango music|think music|ayngaran|rotana|mazzika|melody music|nogoum|watary|arabica|alam el phan|cairo records|sony music middle east|universal music india|warner music india|sony music china|taihe|yin yue tai)\\b", Pattern.CASE_INSENSITIVE);
+    /** A channel that pairs a country/region with a music word ("Dubai Music", "Arab Records"). */
+    private static final Pattern FOREIGN_CHANNEL_PATTERN = Pattern.compile("^(?=.*\\b(dubai|arab|arabic|saudi|riyadh|qatar|kuwait|bahrain|oman|jordan|lebanon|beirut|egypt|cairo|morocco|algeria|tunisia|libya|iraq|iran|turkey|istanbul|afghanistan|bangladesh|sri ?lanka|nepal|indonesia|malaysia|philippines|thailand|vietnam|jamaica|caribbean|mexico|brazil|india|pakistan|china|korea|japan)\\b)(?=.*\\b(music|records?|entertainment|media|tv|label|productions?|studios?|channel)\\b).*$", Pattern.CASE_INSENSITIVE);
     /** Video ids from the server watch history (complements the local playback history). */
     private static volatile Set<String> sHistoryIds = java.util.Collections.emptySet();
     /** Title of the Other row built from the user's recommendations. */
     public static final String SIMILAR_ROW_TITLE = "Similar to what you watch";
     /** Ids offered by the section's current load: rows of one section never repeat a video. */
     private static final Map<Integer, Set<String>> sSectionVideoIds = new HashMap<>();
+    /** Channels already shown in the current load of a topic or Music section. */
+    private static final Map<Integer, Set<String>> sSectionAuthors = new HashMap<>();
     /** Ids shown by earlier loads of the section: a refresh puts unseen videos first. */
     private static final Map<Integer, Set<String>> sShownIds = new HashMap<>();
     private static final String TAG = VideoGroup.class.getSimpleName();
@@ -509,6 +525,7 @@ public class VideoGroup {
      */
     public static void startSectionLoad(int sectionId) {
         Integer key = Integer.valueOf(sectionId);
+        sSectionAuthors.remove(key);
         Set<String> offered = sSectionVideoIds.remove(key);
         if (offered == null || offered.isEmpty()) {
             return;
@@ -549,7 +566,7 @@ public class VideoGroup {
         }
         boolean isPersonalRow = PersonalFeed.ROW_TITLE.equals(videoGroup.getTitle());
         Map<String, Integer> authorCounts = new HashMap<>();
-        int watched = 0, outdated = 0, offered = 0, notSong = 0;
+        int watched = 0, outdated = 0, offered = 0, notSong = 0, shorts = 0;
         sortFreshFirst(videos, sectionId);
         for (Video video : videos) {
             if (video == null || video.isEmpty() || videoGroup.getSize() >= rowLimit(sectionId)) {
@@ -563,31 +580,41 @@ public class VideoGroup {
                     && !isPropertyListing(video)
                     && !isMichigan(video)
                     && !isDefinitionTalk(video, sectionId)
+                    && !isShortBlocked(video, sectionId)
                     && !isAuthorOverused(video, authorCounts, sectionId, isPersonalRow)
+                    && !isAuthorSeenInSection(video, sectionId)
                     && !isOutdated(video, sectionId)
                     && !isAlreadyOffered(video, sectionId)
                     && !isShownInCategory(video, sectionId);
 
             if (keep && isMusic) {
                 // Search rows name the genre in their title; own videos must name it themselves.
-                keep = isSong(video) && isMusicGenre(video, videoGroup);
+                keep = isSong(video) && isMusicGenre(video, videoGroup)
+                        && isOfficialMusicVideo(video)
+                        && !isTalkShow(video) && !isForeignMusic(video);
                 notSong += keep ? 0 : 1;
+            }
+            if (keep && sectionId == TechSection.TYPE_FOOD) {
+                // A food shelf result must name food: searches also return talk shows and music channels.
+                keep = isFoodVideo(video);
             }
 
             if (!keep) {
                 watched += isWatched(video) ? 1 : 0;
                 outdated += isOutdated(video, sectionId) ? 1 : 0;
                 offered += isAlreadyOffered(video, sectionId) ? 1 : 0;
+                shorts += isShortBlocked(video, sectionId) ? 1 : 0;
                 continue;
             }
 
             videoGroup.add(video);
             markOffered(sectionId, video);
+            markAuthorShown(sectionId, video);
             countAuthor(video, authorCounts, sectionId);
         }
 
-        Log.d(TAG, "Row '%s' (section %s): %s in, %s kept; dropped watched=%s old/undated=%s repeat=%s notSong=%s",
-                videoGroup.getTitle(), sectionId, videos.size(), videoGroup.getSize(), watched, outdated, offered, notSong);
+        Log.d(TAG, "Row '%s' (section %s): %s in, %s kept; dropped watched=%s old/undated=%s repeat=%s notSong=%s shorts=%s",
+                videoGroup.getTitle(), sectionId, videos.size(), videoGroup.getSize(), watched, outdated, offered, notSong, shorts);
     }
 
     private static void addGridItems(VideoGroup videoGroup, List<Video> videos, int sectionId) {
@@ -610,6 +637,7 @@ public class VideoGroup {
                     && !isPropertyListing(video)
                     && !isMichigan(video)
                     && !isDefinitionTalk(video, sectionId)
+                    && !isShortBlocked(video, sectionId)
                     && !isOutdated(video, sectionId)
                     && !isAlreadyOffered(video, sectionId);
             if (keep) {
@@ -687,19 +715,26 @@ public class VideoGroup {
     }
 
     /**
-     * The upload date as YouTube shows it. TV tiles often leave the published field empty
-     * and put the date in the info line instead ("Channel \u2022 12K views \u2022 3 days ago").
+     * The upload date as YouTube shows it. TV tiles often leave the published field empty, or
+     * fill it with a raw value while the info line spells the age out in words
+     * ("Channel \u2022 12K views \u2022 3 days ago"), so prefer whichever of the two can be read.
      */
     static String dateTextOf(MediaItem item) {
         if (item == null) {
             return null;
         }
+        String info = item.getSecondTitle() != null ? item.getSecondTitle().toString() : null;
         String published = item.getProductionDate();
+        if (info != null && parseAgeMs(info) != -1) {
+            return info;
+        }
+        if (published != null && parseAgeMs(published) != -1) {
+            return published;
+        }
         if (published != null && !published.trim().isEmpty()) {
             return published;
         }
-        CharSequence info = item.getSecondTitle();
-        return info != null ? info.toString() : null;
+        return info;
     }
 
     static boolean isOutdated(Video video, int sectionId) {
@@ -707,15 +742,13 @@ public class VideoGroup {
             return false;
         }
         long ageMs = parseAgeMs(dateTextOf(video.mediaItem));
-        if (ageMs != -1) {
-            return ageMs >= MAX_RECENT_AGE_MS;
+        if (ageMs == -1) {
+            // No readable date. Topic and Music rows already search only the last month, so an
+            // unreadable tile is no proof of age; dropping those emptied whole shelves.
+            // Live tiles stay out of the categories, as before.
+            return isStrictSection(sectionId) && video.isLive;
         }
-        // No readable date. Categories only take what is provably new: an undated tile or a live stream can be years old.
-        // Elsewhere keep the old rule: an empty or live date passes, an unreadable one doesn't.
-        String published = video.mediaItem.getProductionDate();
-        boolean hasPublished = published != null && !published.trim().isEmpty()
-                && !published.toLowerCase(Locale.ROOT).contains("watching");
-        return isStrictSection(sectionId) || hasPublished;
+        return ageMs >= MAX_RECENT_AGE_MS;
     }
 
     private static boolean isStrictSection(int id) {
@@ -739,9 +772,11 @@ public class VideoGroup {
         if (text == null) {
             return -1L;
         }
-        Matcher matcher = RELATIVE_DATE_PATTERN.matcher(text);
+        // The info line separates its parts with non-breaking spaces.
+        String clean = text.replace('\u00A0', ' ').replace('\u202F', ' ').replace('\u2009', ' ');
+        Matcher matcher = RELATIVE_DATE_PATTERN.matcher(clean);
         if (!matcher.find()) {
-            return parseAbsoluteAgeMs(text);
+            return parseAbsoluteAgeMs(clean);
         }
         long count = Long.parseLong(matcher.group(1));
         long unitMs;
@@ -758,7 +793,24 @@ public class VideoGroup {
         return count * unitMs;
     }
 
+    /** Absolute dates arrive as "May 3, 2024", "3 May 2024" or "2024-05-03". */
     private static long parseAbsoluteAgeMs(String text) {
+        Matcher iso = ISO_DATE_PATTERN.matcher(text);
+        if (iso.find()) {
+            int month = Integer.parseInt(iso.group(2));
+            int day = Integer.parseInt(iso.group(3));
+            if (month < 1 || month > 12 || day < 1 || day > 31) {
+                return -1L;
+            }
+            return ageMsOf(Integer.parseInt(iso.group(1)), month - 1, day, false);
+        }
+        Matcher dayFirst = DAY_FIRST_DATE_PATTERN.matcher(text);
+        if (dayFirst.find()) {
+            int month = monthIndex(dayFirst.group(2));
+            if (month != -1) {
+                return ageMsOf(Integer.parseInt(dayFirst.group(3)), month, Integer.parseInt(dayFirst.group(1)), false);
+            }
+        }
         Matcher matcher = ABSOLUTE_DATE_PATTERN.matcher(text);
         if (!matcher.find()) {
             return -1L;
@@ -767,12 +819,18 @@ public class VideoGroup {
         if (month == -1) {
             return -1L;
         }
+        boolean hasYear = matcher.group(3) != null;
+        int year = hasYear ? Integer.parseInt(matcher.group(3)) : Calendar.getInstance().get(Calendar.YEAR);
+        return ageMsOf(year, month, Integer.parseInt(matcher.group(2)), !hasYear);
+    }
+
+    /** Age of a calendar date. A yearless date in the future belongs to last year. */
+    private static long ageMsOf(int year, int month, int day, boolean guessYear) {
         Calendar now = Calendar.getInstance();
-        int year = matcher.group(3) == null ? now.get(Calendar.YEAR) : Integer.parseInt(matcher.group(3));
         Calendar date = Calendar.getInstance();
         date.clear();
-        date.set(year, month, Integer.parseInt(matcher.group(2)));
-        if (matcher.group(3) == null && date.after(now)) {
+        date.set(year, month, day);
+        if (guessYear && date.after(now)) {
             date.set(Calendar.YEAR, year - 1);
         }
         return Math.max(System.currentTimeMillis() - date.getTimeInMillis(), 0L);
@@ -810,6 +868,123 @@ public class VideoGroup {
         String author = video.getAuthor();
         return (title != null && MUSIC_MIX_PATTERN.matcher(title).find())
                 || (author != null && MUSIC_MIX_PATTERN.matcher(author).find());
+    }
+
+    /** YouTube allows Shorts up to three minutes; the topic shelves only show longer, full videos. */
+    private static final long SHORTS_MAX_LENGTH_MS = 3 * 60_000L;
+    /** Classic Shorts length. Songs often run just over two minutes, so Music stops here. */
+    private static final long SHORTS_CLASSIC_LENGTH_MS = 90_000L;
+    private static final Pattern SHORTS_HASHTAG_PATTERN = Pattern.compile("(?i)#shorts?\\b");
+
+    /**
+     * Shorts belong in the Shorts section. Search returns them as ordinary video tiles, so the
+     * shorts badge/style flag is usually missing; fall back to the markers YouTube puts on shorts
+     * (hashtag, shorts thumbnail signature, portrait dimensions) and to length on the topic rows.
+     */
+    private static boolean isShortBlocked(Video video, int sectionId) {
+        boolean isMusic = isMusicSection(sectionId);
+
+        if (!isFilteredSection(sectionId) && !isMusic) {
+            return false;
+        }
+
+        if (video.isShorts || hasShortsMarker(video)) {
+            return true;
+        }
+
+        MediaItem item = video.mediaItem;
+        if (item != null && item.getWidth() > 0 && item.getHeight() > item.getWidth()) {
+            return true;
+        }
+
+        long lengthMs = video.getDurationMs();
+
+        if (lengthMs <= 0) {
+            return false; // unknown length: keep it; the marker checks above already ran
+        }
+
+        if (isMusic) {
+            return lengthMs <= SHORTS_CLASSIC_LENGTH_MS
+                    || (lengthMs <= SHORTS_MAX_LENGTH_MS && video.title != null && video.title.contains("#"));
+        }
+
+        return lengthMs <= SHORTS_MAX_LENGTH_MS;
+    }
+
+    private static boolean hasShortsMarker(Video video) {
+        if (video.title != null && SHORTS_HASHTAG_PATTERN.matcher(video.title).find()) {
+            return true;
+        }
+
+        return isShortsImage(video.cardImageUrl) || isShortsImage(video.bgImageUrl)
+                || isShortsImage(video.altCardImageUrl) || isShortsImage(video.previewUrl);
+    }
+
+    private static boolean isShortsImage(String url) {
+        return url != null && (url.contains("-AG2CIACgA-") || url.contains("-oaymwEmCIAFEOAD8quKqQMa8AEB-AHOBYAC"));
+    }
+
+    /** VEVO, a label, a Topic channel, or the artist's own channel: the channel name appears in the title. */
+    private static boolean isOfficialMusicVideo(Video video) {
+        String author = video.getAuthor() != null ? video.getAuthor() : "";
+        if (author.trim().isEmpty()) {
+            return false;
+        }
+        if (LABEL_CHANNEL_PATTERN.matcher(author).find() || TOPIC_CHANNEL_PATTERN.matcher(author).find()) {
+            return true;
+        }
+        String name = normalizeChannelName(author);
+        return name.length() >= 3 && normalizeChannelName(video.title != null ? video.title : "").contains(name);
+    }
+
+    private static String normalizeChannelName(String text) {
+        return text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    private static boolean isFoodVideo(Video video) {
+        // Talk shows pass a food word by accident ("The Breakfast Club"), so they go first.
+        return !isTalkShow(video) && video.title != null && FOOD_TOPIC_PATTERN.matcher(video.title).find();
+    }
+
+    private static boolean isTalkShow(Video video) {
+        String title = video.title != null ? video.title : "";
+        String author = video.getAuthor() != null ? video.getAuthor() : "";
+        return TALK_SHOW_PATTERN.matcher(title).find() || TALK_SHOW_PATTERN.matcher(author).find();
+    }
+
+    private static boolean isForeignMusic(Video video) {
+        String title = video.title != null ? video.title : "";
+        String author = video.getAuthor() != null ? video.getAuthor() : "";
+        return FOREIGN_MUSIC_PATTERN.matcher(title).find()
+                || FOREIGN_MUSIC_PATTERN.matcher(author).find()
+                || FOREIGN_CHANNEL_PATTERN.matcher(author).find();
+    }
+
+    /** Topic and Music shelves show a channel once per visit, across all of their rows. */
+    private static boolean isAuthorSeenInSection(Video video, int sectionId) {
+        if (!isTopicSection(sectionId) && !isMusicSection(sectionId)) {
+            return false;
+        }
+        String author = normalizeAuthor(video);
+        Set<String> authors = sSectionAuthors.get(Integer.valueOf(sectionId));
+        return author != null && authors != null && authors.contains(author);
+    }
+
+    private static void markAuthorShown(int sectionId, Video video) {
+        if (!isTopicSection(sectionId) && !isMusicSection(sectionId)) {
+            return;
+        }
+        String author = normalizeAuthor(video);
+        if (author == null) {
+            return;
+        }
+        Integer key = Integer.valueOf(sectionId);
+        Set<String> authors = sSectionAuthors.get(key);
+        if (authors == null) {
+            authors = new HashSet<>();
+            sSectionAuthors.put(key, authors);
+        }
+        authors.add(author);
     }
 
     private static boolean isTopicSection(int id) {

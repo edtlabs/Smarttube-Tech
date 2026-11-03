@@ -21,7 +21,7 @@ import io.reactivex.android.schedulers.AndroidSchedulers;
 
 /**
  * The user's own sources: new uploads from subscriptions, videos in the user's playlists and the server watch history.<br/>
- * Every category shows these first; online searches only fill in after them.
+ * Home and Other show these; the topic and Music shelves are search-only.
  */
 public final class PersonalFeed {
     private static final String TAG = PersonalFeed.class.getSimpleName();
@@ -148,7 +148,8 @@ public final class PersonalFeed {
 
     /** Category of an own video; {@link TechSection#TYPE_OTHER} when nothing matches. */
     public static int classify(MediaItem item) {
-        String text = item.getTitle() + " " + item.getAuthor();
+        // Title only: a channel name ("The Breakfast Club") says nothing about the video's topic.
+        String text = item.getTitle() != null ? item.getTitle() : "";
         // Music needs a genre word, so it can go first without catching "soul food" or "wings".
         if (MUSIC_PATTERN.matcher(text).find()) {
             return MediaGroup.TYPE_MUSIC;

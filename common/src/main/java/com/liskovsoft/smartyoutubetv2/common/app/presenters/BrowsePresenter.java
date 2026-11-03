@@ -128,12 +128,12 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
     };
     /** The owner's SmartTube genres. Row titles name the genre, which is what the Music filter checks. */
     private static final String[][] MUSIC_ROWS = {
-            {"New Hip-Hop", "new hip hop song official video"},
-            {"New Rap", "new rap song official music video"},
-            {"New Trap", "new trap song official video"},
-            {"New R&B", "new r&b song official video"},
-            {"Slow R&B", "new slow r&b song"},
-            {"Neo-Soul", "new neo soul song"}
+            {"New Hip-Hop", "new hip hop official music video"},
+            {"New Rap", "new rap official music video"},
+            {"New Trap", "new trap official music video"},
+            {"New R&B", "new r&b official music video"},
+            {"Slow R&B", "new slow r&b official music video", "slow r&b song official video", "smooth r&b official music video"},
+            {"Neo-Soul", "new neo soul official music video", "neo soul song official video", "neo soul r&b official music video"}
     };
 
     private BrowsePresenter(Context context) {
@@ -317,10 +317,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
      */
     private Observable<List<MediaGroup>> createCategoryRows(int sectionId, String[][] rows) {
         List<Observable<List<MediaGroup>>> sources = new ArrayList<>();
-        sources.add(createPersonalRow(sectionId));
 
         for (String[] row : rows) {
-            sources.add(searchTopic(row[0], row[1], RECENT_SEARCH).map(this::asRows));
+            sources.add(searchTopic(row[0], Arrays.copyOfRange(row, 1, row.length), RECENT_SEARCH).map(this::asRows));
         }
 
         return Observable.concatEager(sources, MAX_PARALLEL_ROWS, 1);
@@ -357,6 +356,35 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             VideoGroup.setHistoryIds(snapshot.historyIds);
             return Observable.just(asRows(PersonalFeed.rowFor(snapshot, sectionId)));
         });
+    }
+
+    /**
+     * One row built from several searches: a single query returns the same handful of channels,
+     * so the wide lanes (R&B, neo-soul) ask several ways and merge what comes back.
+     */
+    private Observable<MediaGroup> searchTopic(String title, String[] queries, int options) {
+        List<Observable<List<MediaGroup>>> sources = new ArrayList<>();
+
+        for (String query : queries) {
+            sources.add(getContentService().getSearchObserve(query, options));
+        }
+
+        return Observable.concatEager(sources, MAX_PARALLEL_ROWS, 1)
+                .toList()
+                .toObservable()
+                .map(batches -> {
+                    List<MediaItem> items = new ArrayList<>();
+                    Set<String> ids = new HashSet<>();
+
+                    for (List<MediaGroup> groups : batches) {
+                        for (MediaGroup group : groups) {
+                            addUniqueItems(group, items, ids);
+                        }
+                    }
+
+                    return (MediaGroup) new TopicMediaGroup(title, items);
+                })
+                .onErrorReturn(error -> new TopicMediaGroup(title, Collections.<MediaItem>emptyList()));
     }
 
     /** Recommendations YouTube builds from the watch history, minus what Home filters out anyway, merged into one row. */
