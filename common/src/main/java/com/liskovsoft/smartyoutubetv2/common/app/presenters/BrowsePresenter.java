@@ -104,7 +104,8 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             {"AI news", "AI news"},
             {"Technology & DIY projects", "technology DIY projects"},
             {"Tech in agriculture", "agriculture technology news"},
-            {"DePIN projects", "DePIN projects"},
+            {VideoGroup.DEPIN_ROW_TITLE, "DePIN projects", "DePIN crypto projects",
+             "DePIN projects 2026", "Helium Hivemapper Render DePIN"},
             {"Passive income (tech & crypto)", "crypto passive income projects"},
             {"Autonomous agents", "autonomous AI agent platform Hermes"},
             {VideoGroup.ROBOTICS_ROW_TITLE, "robotics news", "diy robotics projects", "open source robotics software"},
@@ -323,6 +324,14 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         for (String[] row : rows) {
             // Robotics keeps a two-year window locally; the other shelves stay on the last month.
             int options = isRoboticsShelf(row[0]) ? SearchOptions.TYPE_VIDEO : RECENT_SEARCH;
+            if (VideoGroup.ROBOTICS_ROW_TITLE.equals(row[0])) {
+                // Prefer newest uploads so the first eight stay within the month after topical filtering.
+                options |= SearchOptions.SORT_BY_UPLOAD_DATE;
+            }
+            if (VideoGroup.DEPIN_ROW_TITLE.equals(row[0])) {
+                // DePIN searches attract Shorts; require at least four minutes at the source.
+                options |= SearchOptions.DURATION_BETWEEN_4_20 | SearchOptions.DURATION_OVER_20;
+            }
             sources.add(searchTopic(row[0], Arrays.copyOfRange(row, 1, row.length), options).map(this::asRows));
         }
 

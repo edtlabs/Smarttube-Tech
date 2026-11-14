@@ -81,6 +81,7 @@ public class VideoGroup {
     public static final String SIMILAR_ROW_TITLE = "Similar to what you watch";
     public static final String ROBOTICS_ROW_TITLE = "Robotics";
     public static final String CHINA_ROBOTICS_ROW_TITLE = "Robotics from China";
+    public static final String DEPIN_ROW_TITLE = "DePIN projects";
     /** Ids offered by the section's current load: rows of one section never repeat a video. */
     private static final Map<Integer, Set<String>> sSectionVideoIds = new HashMap<>();
     /** Channels already shown in the current load of a topic or Music section. */
@@ -571,6 +572,8 @@ public class VideoGroup {
         }
         boolean isPersonalRow = PersonalFeed.ROW_TITLE.equals(videoGroup.getTitle());
         boolean isChinaRoboticsRow = CHINA_ROBOTICS_ROW_TITLE.equals(videoGroup.getTitle());
+        boolean isRoboticsRow = ROBOTICS_ROW_TITLE.equals(videoGroup.getTitle());
+        boolean isDepinRow = DEPIN_ROW_TITLE.equals(videoGroup.getTitle());
         long maxAgeMs = ROBOTICS_ROW_TITLE.equals(videoGroup.getTitle()) || isChinaRoboticsRow
                 ? MAX_ROBOTICS_AGE_MS : MAX_RECENT_AGE_MS;
         Map<String, Integer> authorCounts = new HashMap<>();
@@ -591,7 +594,7 @@ public class VideoGroup {
                     && !isShortBlocked(video, sectionId)
                     && !isAuthorOverused(video, authorCounts, sectionId, isPersonalRow)
                     && (isChinaRoboticsRow || !isAuthorSeenInSection(video, sectionId))
-                    && !isOutdated(video, sectionId, maxAgeMs)
+                    && !isOutdated(video, sectionId, maxAgeMs, isDepinRow)
                     && !isAlreadyOffered(video, sectionId)
                     && !isShownInCategory(video, sectionId);
 
@@ -610,10 +613,19 @@ public class VideoGroup {
                 // The last row is only for complete Chinese build/tutorial videos with English subs or dubs.
                 keep = isChinaRoboticsHowTo(video);
             }
+            if (keep && isRoboticsRow) {
+                // Robotics searches also return general AI/avatar tutorials; require a robot/drone term.
+                keep = isRoboticsVideo(video);
+            }
+            if (keep && isDepinRow) {
+                // DePIN searches also return unrelated crypto/health clips; require a DePIN term.
+                // The server duration filter is primary; this also removes known sub-four-minute cards.
+                keep = isDepinVideo(video) && !isDepinTooShort(video);
+            }
 
             if (!keep) {
                 watched += isWatched(video) ? 1 : 0;
-                outdated += isOutdated(video, sectionId, maxAgeMs) ? 1 : 0;
+                outdated += isOutdated(video, sectionId, maxAgeMs, isDepinRow) ? 1 : 0;
                 offered += isAlreadyOffered(video, sectionId) ? 1 : 0;
                 shorts += isShortBlocked(video, sectionId) ? 1 : 0;
                 continue;
@@ -754,14 +766,18 @@ public class VideoGroup {
     }
 
     private static boolean isOutdated(Video video, int sectionId, long maxAgeMs) {
+        return isOutdated(video, sectionId, maxAgeMs, false);
+    }
+
+    private static boolean isOutdated(Video video, int sectionId, long maxAgeMs, boolean dropUndated) {
         if (video == null || video.mediaItem == null || !isNewestFirstSection(sectionId)) {
             return false;
         }
         long ageMs = parseAgeMs(dateTextOf(video.mediaItem));
         if (ageMs == -1) {
-            // No readable date. An unreadable tile is no proof of age; dropping those emptied
-            // whole shelves. Live tiles stay out of the categories, as before.
-            return isStrictSection(sectionId) && video.isLive;
+            // DePIN must not admit undated cards; elsewhere an unreadable tile is no proof
+            // of age and dropping it can empty a whole shelf. Live tiles stay out.
+            return dropUndated || (isStrictSection(sectionId) && video.isLive);
         }
         return ageMs >= maxAgeMs;
     }
@@ -954,6 +970,31 @@ public class VideoGroup {
 
     private static String normalizeChannelName(String text) {
         return text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    private static final Pattern ROBOTICS_TOPIC_PATTERN = Pattern.compile(
+            "\\b(robot|robots|robotic|robotics|humanoid|humanoids|drone|drones|quadcopter|uav|ros|ros2|servo|servos|actuator|actuators|exoskeleton|mechatronics|dji)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    private static boolean isRoboticsVideo(Video video) {
+        String title = video.title != null ? video.title : "";
+        String author = video.getAuthor() != null ? video.getAuthor() : "";
+        return ROBOTICS_TOPIC_PATTERN.matcher(title + " " + author).find();
+    }
+
+    private static final Pattern DEPIN_TOPIC_PATTERN = Pattern.compile(
+            "\\b(depin|depins)\\b|decentrali[sz]ed physical infrastructure",
+            Pattern.CASE_INSENSITIVE);
+
+    private static boolean isDepinVideo(Video video) {
+        String title = video.title != null ? video.title : "";
+        String author = video.getAuthor() != null ? video.getAuthor() : "";
+        return DEPIN_TOPIC_PATTERN.matcher(title + " " + author).find();
+    }
+
+    private static boolean isDepinTooShort(Video video) {
+        long lengthMs = video.getDurationMs();
+        return lengthMs > 0 && lengthMs < 4 * 60_000L;
     }
 
     private static boolean isFoodVideo(Video video) {
