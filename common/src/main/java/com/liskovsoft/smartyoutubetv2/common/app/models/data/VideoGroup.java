@@ -41,6 +41,8 @@ public class VideoGroup {
     public static final int ACTION_PREPEND = 5;
     /** YouTube says "1 month ago" from day 30 up to day 59, so only "4 weeks ago" and newer count as recent. */
     static final long MAX_RECENT_AGE_MS = 2592000000L; // 30 days
+    /** Robotics software and projects may be up to two years old; newest-first keeps recent items first. */
+    static final long MAX_ROBOTICS_AGE_MS = 730L * 24 * 60 * 60 * 1000;
     private static final long MAX_SONG_DURATION_MS = 720000L; // 12 min: longer is a mix
     private static final int ROW_VISIBLE_LIMIT = 12;
     private static final int MAX_SHOWN_IDS = 3000;
@@ -77,6 +79,8 @@ public class VideoGroup {
     private static volatile Set<String> sHistoryIds = java.util.Collections.emptySet();
     /** Title of the Other row built from the user's recommendations. */
     public static final String SIMILAR_ROW_TITLE = "Similar to what you watch";
+    public static final String ROBOTICS_ROW_TITLE = "Robotics";
+    public static final String CHINA_ROBOTICS_ROW_TITLE = "Robotics from China";
     /** Ids offered by the section's current load: rows of one section never repeat a video. */
     private static final Map<Integer, Set<String>> sSectionVideoIds = new HashMap<>();
     /** Channels already shown in the current load of a topic or Music section. */
@@ -565,6 +569,9 @@ public class VideoGroup {
             return;
         }
         boolean isPersonalRow = PersonalFeed.ROW_TITLE.equals(videoGroup.getTitle());
+        boolean isChinaRoboticsRow = CHINA_ROBOTICS_ROW_TITLE.equals(videoGroup.getTitle());
+        long maxAgeMs = ROBOTICS_ROW_TITLE.equals(videoGroup.getTitle()) || isChinaRoboticsRow
+                ? MAX_ROBOTICS_AGE_MS : MAX_RECENT_AGE_MS;
         Map<String, Integer> authorCounts = new HashMap<>();
         int watched = 0, outdated = 0, offered = 0, notSong = 0, shorts = 0;
         sortFreshFirst(videos, sectionId);
@@ -582,8 +589,8 @@ public class VideoGroup {
                     && !isDefinitionTalk(video, sectionId)
                     && !isShortBlocked(video, sectionId)
                     && !isAuthorOverused(video, authorCounts, sectionId, isPersonalRow)
-                    && !isAuthorSeenInSection(video, sectionId)
-                    && !isOutdated(video, sectionId)
+                    && (isChinaRoboticsRow || !isAuthorSeenInSection(video, sectionId))
+                    && !isOutdated(video, sectionId, maxAgeMs)
                     && !isAlreadyOffered(video, sectionId)
                     && !isShownInCategory(video, sectionId);
 
@@ -598,10 +605,14 @@ public class VideoGroup {
                 // A food shelf result must name food: searches also return talk shows and music channels.
                 keep = isFoodVideo(video);
             }
+            if (keep && isChinaRoboticsRow) {
+                // The last row is only for complete Chinese build/tutorial videos with English subs or dubs.
+                keep = isChinaRoboticsHowTo(video);
+            }
 
             if (!keep) {
                 watched += isWatched(video) ? 1 : 0;
-                outdated += isOutdated(video, sectionId) ? 1 : 0;
+                outdated += isOutdated(video, sectionId, maxAgeMs) ? 1 : 0;
                 offered += isAlreadyOffered(video, sectionId) ? 1 : 0;
                 shorts += isShortBlocked(video, sectionId) ? 1 : 0;
                 continue;
@@ -738,17 +749,20 @@ public class VideoGroup {
     }
 
     static boolean isOutdated(Video video, int sectionId) {
+        return isOutdated(video, sectionId, MAX_RECENT_AGE_MS);
+    }
+
+    private static boolean isOutdated(Video video, int sectionId, long maxAgeMs) {
         if (video == null || video.mediaItem == null || !isNewestFirstSection(sectionId)) {
             return false;
         }
         long ageMs = parseAgeMs(dateTextOf(video.mediaItem));
         if (ageMs == -1) {
-            // No readable date. Topic and Music rows already search only the last month, so an
-            // unreadable tile is no proof of age; dropping those emptied whole shelves.
-            // Live tiles stay out of the categories, as before.
+            // No readable date. An unreadable tile is no proof of age; dropping those emptied
+            // whole shelves. Live tiles stay out of the categories, as before.
             return isStrictSection(sectionId) && video.isLive;
         }
-        return ageMs >= MAX_RECENT_AGE_MS;
+        return ageMs >= maxAgeMs;
     }
 
     private static boolean isStrictSection(int id) {
@@ -958,6 +972,26 @@ public class VideoGroup {
         return FOREIGN_MUSIC_PATTERN.matcher(title).find()
                 || FOREIGN_MUSIC_PATTERN.matcher(author).find()
                 || FOREIGN_CHANNEL_PATTERN.matcher(author).find();
+    }
+
+    /** Final Chinese row: Chinese maker/brand, a complete how-to, with English audio or subtitles. */
+    private static final String CHINESE_ROBOTICS_BRANDS = "unitree|waveshare|yahboom|hiwonder|sunfounder|freenove|seeed|dfrobot|elegoo|youyeetoo|so-arm|so101|so-100|ubtech|xiaomi";
+    private static final Pattern CHINA_PATTERN = Pattern.compile("\\b(china|chinese|prc|mainland|" + CHINESE_ROBOTICS_BRANDS + ")\\b|[\\x{4E00}-\\x{9FFF}]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HOW_TO_PATTERN = Pattern.compile("\\b(how to|how-to|tutorial|guide|step by step|build|building|built|make|making|handmade|diy|project|assembly|assemble|installation|install|course)\\b|教程|制作|组装|打造|手把手|保姆|从零|入门|安装|开源", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SUBTITLE_PATTERN = Pattern.compile("\\b(english|eng sub|sub|subtitle|subtitled|subtitles|caption|captions|cc|dub|dubbed|narrated)\\b|字幕|中英|双语|英语|配音", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ENGLISH_CHINESE_BRAND_PATTERN = Pattern.compile("\\b(" + CHINESE_ROBOTICS_BRANDS + ")\\b", Pattern.CASE_INSENSITIVE);
+
+    private static boolean isChinaRoboticsHowTo(Video video) {
+        String title = video.title != null ? video.title : "";
+        String author = video.getAuthor() != null ? video.getAuthor() : "";
+        String text = title + " " + author;
+        if (!CHINA_PATTERN.matcher(text).find() || !HOW_TO_PATTERN.matcher(text).find()) {
+            return false;
+        }
+        // Chinese-brand channels publish English tutorials; Chinese-language makers need an explicit
+        // English/subtitle/dub marker because search results don't expose caption tracks.
+        return ENGLISH_CHINESE_BRAND_PATTERN.matcher(text).find()
+                || SUBTITLE_PATTERN.matcher(text).find();
     }
 
     /** Topic and Music shelves show a channel once per visit, across all of their rows. */

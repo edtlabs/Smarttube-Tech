@@ -106,7 +106,9 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
             {"Tech in agriculture", "agriculture technology news"},
             {"DePIN projects", "DePIN projects"},
             {"Passive income (tech & crypto)", "crypto passive income projects"},
-            {"Autonomous agents", "autonomous AI agent platform Hermes"}
+            {"Autonomous agents", "autonomous AI agent platform Hermes"},
+            {VideoGroup.ROBOTICS_ROW_TITLE, "robotics news", "diy robotics projects", "open source robotics software"},
+            {VideoGroup.CHINA_ROBOTICS_ROW_TITLE, "waveshare robot tutorial", "yahboom robot tutorial", "unitree robot tutorial english", "机器人 制作 教程 eng sub"}
     };
     private static final String[][] SUSTAINABILITY_ROWS = {
             {"Off-grid living", "off grid cabin solar power build"},
@@ -319,10 +321,17 @@ public class BrowsePresenter extends BasePresenter<BrowseView> implements Sectio
         List<Observable<List<MediaGroup>>> sources = new ArrayList<>();
 
         for (String[] row : rows) {
-            sources.add(searchTopic(row[0], Arrays.copyOfRange(row, 1, row.length), RECENT_SEARCH).map(this::asRows));
+            // Robotics keeps a two-year window locally; the other shelves stay on the last month.
+            int options = isRoboticsShelf(row[0]) ? SearchOptions.TYPE_VIDEO : RECENT_SEARCH;
+            sources.add(searchTopic(row[0], Arrays.copyOfRange(row, 1, row.length), options).map(this::asRows));
         }
 
         return Observable.concatEager(sources, MAX_PARALLEL_ROWS, 1);
+    }
+
+    private static boolean isRoboticsShelf(String title) {
+        return VideoGroup.ROBOTICS_ROW_TITLE.equals(title)
+                || VideoGroup.CHINA_ROBOTICS_ROW_TITLE.equals(title);
     }
 
     /** Recent uploads from subscriptions and playlists that belong to the section. Also applies the server history. */
