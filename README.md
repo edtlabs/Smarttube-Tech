@@ -221,6 +221,11 @@ If you want to support my developments you are welcome to buy me a cup of coffee
 
 ## Support
 
+**Smarttube-Tech (the EDT Labs STEM build):** report bugs at
+<https://git.edt-labs.xyz/cybertr0n/Smarttube-Tech/issues/new> (free account on git.edt-labs.xyz), or
+email noreply@example.invalid. Say which device and version you have, what you did, and what happened.
+The links below are for the original SmartTube.
+
 **Please check the [FAQ](#faq) first!** Also at least have a short look at the recent chat history.
 
 You can report in our Telegram group or via [issue tracker on Github](https://github.com/yuliskov/SmartTube/issues) (account required).
