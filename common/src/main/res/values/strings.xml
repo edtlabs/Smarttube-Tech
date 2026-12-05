@@ -494,6 +494,7 @@
     <string name="player_disable_suggestions">Disable suggestions</string>
     <string name="suggestions">Suggestions</string>
     <string name="feedback">Feedback</string>
+    <string name="report_bug">Report a bug</string>
     <string name="sources">Sources</string>
     <string name="releases">Releases</string>
     <string name="prefer_avc_over_vp9">Codec selection: prefer avc over vp9</string>

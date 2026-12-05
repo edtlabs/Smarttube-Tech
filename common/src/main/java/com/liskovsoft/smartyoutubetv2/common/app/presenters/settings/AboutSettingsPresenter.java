@@ -54,6 +54,8 @@ public class AboutSettingsPresenter extends BasePresenter<Void> {
 
         appendInstallBridge(settingsPresenter);
 
+        appendReportBug(settingsPresenter);
+
         if (!Helpers.equalsAny(country, "RU", "UA")) {
             appendDonation(settingsPresenter);
             appendFeedback(settingsPresenter);
@@ -180,6 +182,14 @@ public class AboutSettingsPresenter extends BasePresenter<Void> {
         if (!feedbackOptions.isEmpty()) {
             settingsPresenter.appendStringsCategory(getContext().getString(R.string.feedback), feedbackOptions);
         }
+    }
+
+    private void appendReportBug(AppDialogPresenter settingsPresenter) {
+        // Smarttube-Tech: EDT Labs issue tracker (fixed URL; shown as a QR code to scan from a phone)
+        OptionItem reportBugOption = UiOptionItem.from(getContext().getString(R.string.report_bug),
+                option -> Utils.openLink(getContext(), Utils.toQrCodeLink(getContext().getString(R.string.report_bug_url))));
+
+        settingsPresenter.appendSingleButton(reportBugOption);
     }
 
     private void appendInstallBridge(AppDialogPresenter settingsPresenter) {
