@@ -1086,7 +1086,8 @@ public class VideoGroup {
         // The user's own channels may show up to three new uploads each.
         int max = isPersonalRow ? 3 : maxPerAuthor(sectionId);
         String author = normalizeAuthor(video);
-        return max > 0 && author != null && counts.getOrDefault(author, 0) >= max;
+        Integer count = author == null ? null : counts.get(author);
+        return max > 0 && count != null && count >= max;
     }
 
     private static void countAuthor(Video video, Map<String, Integer> counts, int sectionId) {
@@ -1095,7 +1096,8 @@ public class VideoGroup {
         }
         String author = normalizeAuthor(video);
         if (author != null) {
-            counts.merge(author, 1, Integer::sum);
+            Integer count = counts.get(author);
+            counts.put(author, count == null ? 1 : count + 1);
         }
     }
 
