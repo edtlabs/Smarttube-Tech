@@ -222,11 +222,11 @@ If you want to support my developments you are welcome to buy me a cup of coffee
 ## Support
 
 **Smarttube-Tech (the EDT Labs STEM build):** report bugs at
-<https://git.edt-labs.xyz/cybertr0n/Smarttube-Tech/issues/new> (free account on git.edt-labs.xyz), or
-email noreply@example.invalid. Say which device and version you have, what you did, and what happened.
+<https://git.edt-labs.xyz/cybertr0n/Smarttube-Tech/issues/new> (free account on git.edt-labs.xyz).
+Say which device and version you have, what you did, and what happened.
 The links below are for the original SmartTube.
 
-**Security problem, or a report with private details** (serial numbers, account names, IP addresses)? Don't post it as an issue, since issues are visible to other users: email noreply@example.invalid instead.
+**Security problem, or a report with private details** (serial numbers, account names, IP addresses)? Don't post it as an issue, since issues are visible to other users: open the issue without those details and say so.
 
 **Please check the [FAQ](#faq) first!** Also at least have a short look at the recent chat history.
 
